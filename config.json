@@ -28,12 +28,6 @@
       ]
     },
     {
-      "name": "Euro D",
-      "urls": [
-        "https://live.duhnet.tv/S2/HLS_LIVE/eurodnp/playlist.m3u8"
-      ]
-    },
-    {
       "name": "Star TV",
       "urls": [
         "https://dogus.daioncdn.net/startv/startv_720p.m3u8?app=a20ac41e-bdc3-4aa1-934d-26b484480ac9&ce=3&sid=8l4w3lst4co5"
@@ -102,12 +96,6 @@
       "name": "NTV",
       "urls": [
         "https://dogus.daioncdn.net/ntv/ntv.m3u8?app=ntv_web"
-      ]
-    },
-    {
-      "name": "CNN Türk",
-      "urls": [
-        "http://85.117.61.84/cnnturk/index.m3u8"
       ]
     },
     {
