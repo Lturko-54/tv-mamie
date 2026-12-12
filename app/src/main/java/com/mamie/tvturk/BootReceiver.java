@@ -8,6 +8,6 @@ import android.content.Intent;
 public class BootReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
-        App.scheduleLaunch(context, 4000);
+        if (App.isTv(context)) App.scheduleLaunch(context, 4000);
     }
 }

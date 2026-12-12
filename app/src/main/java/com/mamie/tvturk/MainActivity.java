@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
@@ -23,6 +24,7 @@ import android.provider.Settings;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
@@ -78,6 +80,7 @@ public class MainActivity extends Activity {
     private long armedUntil = 0;
 
     private boolean restarting = false;
+    private boolean tv = true;
     private AlertDialog adminDialog;
     private Thread poller;
     private volatile boolean polling = false;
@@ -89,6 +92,8 @@ public class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
                 | WindowManager.LayoutParams.FLAG_FULLSCREEN);
         prefs = getSharedPreferences("tv", MODE_PRIVATE);
+        tv = App.isTv(this);
+        if (tv) enableHomeAlias();
         buildUi();
 
         config = Config.loadLocal(this);
@@ -96,6 +101,19 @@ public class MainActivity extends Activity {
         int saved = config.indexOf(prefs.getString("lastChannel", null));
         if (saved < 0) saved = config.indexOf(config.startChannel);
         index = Math.max(0, saved);
+    }
+
+    /** Rend l'application disponible comme écran d'accueil (box TV seulement). */
+    private void enableHomeAlias() {
+        try {
+            ComponentName alias = new ComponentName(this, getPackageName() + ".HomeAlias");
+            PackageManager pm = getPackageManager();
+            if (pm.getComponentEnabledSetting(alias) != PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
+                pm.setComponentEnabledSetting(alias, PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                        PackageManager.DONT_KILL_APP);
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     private void buildUi() {
@@ -229,7 +247,7 @@ public class MainActivity extends Activity {
         prepared = false;
         if (adminDialog != null && adminDialog.isShowing()) adminDialog.dismiss();
         // Retour automatique sur la TV si l'application a été quittée par erreur
-        if (!restarting && System.currentTimeMillis() > prefs.getLong("guardOffUntil", 0) && isInteractive()) {
+        if (tv && !restarting && System.currentTimeMillis() > prefs.getLong("guardOffUntil", 0) && isInteractive()) {
             App.scheduleLaunch(this, GUARD_RELAUNCH_DELAY);
         }
     }
@@ -515,6 +533,50 @@ public class MainActivity extends Activity {
         }
     }
 
+    // ---------------------------------------------------------------- écran tactile (test sur téléphone)
+
+    private float downX, downY;
+    private boolean longFired = false;
+    private final Runnable longPress = new Runnable() {
+        @Override
+        public void run() {
+            longFired = true;
+            openAdmin();
+        }
+    };
+
+    /** Glisser vers le haut : chaîne suivante ; vers le bas : précédente ; toucher : nom ; appui de 3 s : menu. */
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        switch (ev.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                downX = ev.getX();
+                downY = ev.getY();
+                longFired = false;
+                h.removeCallbacks(longPress);
+                h.postDelayed(longPress, 3000);
+                return true;
+            case MotionEvent.ACTION_MOVE:
+                if (Math.abs(ev.getX() - downX) > dp(30) || Math.abs(ev.getY() - downY) > dp(30)) {
+                    h.removeCallbacks(longPress);
+                }
+                return true;
+            case MotionEvent.ACTION_UP:
+                h.removeCallbacks(longPress);
+                if (longFired) return true;
+                float dy = ev.getY() - downY;
+                if (dy < -dp(60)) zap(1);
+                else if (dy > dp(60)) zap(-1);
+                else showInfo();
+                return true;
+            case MotionEvent.ACTION_CANCEL:
+                h.removeCallbacks(longPress);
+                return true;
+            default:
+                return true;
+        }
+    }
+
     @Override
     public void onBackPressed() {
         // jamais de sortie par Retour
@@ -581,7 +643,12 @@ public class MainActivity extends Activity {
 
     private void showAbout() {
         StringBuilder sb = new StringBuilder();
-        sb.append("Version : 1.0\n");
+        String version = "?";
+        try {
+            version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception ignored) {
+        }
+        sb.append("Version : ").append(version).append(tv ? " (TV)" : " (téléphone)").append('\n');
         sb.append("Chaînes : ").append(config.channels.size()).append('\n');
         sb.append("Dernière synchro : ").append(lastSync).append('\n');
         sb.append("Réglages : ").append(Config.REMOTE_URL).append('\n');

@@ -18,6 +18,15 @@ Application Android TV très simple pour la Mi Box S : chaînes turques en plein
 - Si l'application est quittée par erreur, elle revient toute seule au bout de 10 secondes.
 - Menu caché : 5 appuis sur Retour puis OK.
 
+## Tester sur un téléphone Android
+
+Installer `TurkTV.apk` sur le téléphone (autoriser l'installation depuis l'application qui l'ouvre), de préférence en Wi-Fi : un flux consomme 1 à 3 Go par heure.
+
+- Glisser vers le haut : chaîne suivante ; vers le bas : précédente.
+- Toucher l'écran : nom de la chaîne.
+- Appui de 3 secondes : menu caché (Infos montre les chaînes en panne).
+- Bouton ou geste Accueil pour sortir : sur téléphone, l'application ne revient pas toute seule et ne devient jamais l'écran d'accueil.
+
 ## Régler à distance : `config.json`
 
 La box relit `config.json` toutes les 2 minutes (GitHub peut ajouter jusqu'à 5 minutes de délai). Pour le modifier depuis le téléphone : ouvrir `config.json` sur GitHub, appuyer sur le crayon, modifier, puis « Commit changes ».

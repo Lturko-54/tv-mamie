@@ -3,8 +3,11 @@ package com.mamie.tvturk;
 import android.app.AlarmManager;
 import android.app.Application;
 import android.app.PendingIntent;
+import android.app.UiModeManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 
 /** Redémarre l'application automatiquement en cas de plantage. */
 public class App extends Application {
@@ -17,13 +20,23 @@ public class App extends Application {
             @Override
             public void uncaughtException(Thread t, Throwable e) {
                 try {
-                    scheduleLaunch(App.this, 3000);
+                    if (isTv(App.this)) scheduleLaunch(App.this, 3000);
                 } catch (Throwable ignored) {
                 }
                 android.os.Process.killProcess(android.os.Process.myPid());
                 System.exit(10);
             }
         });
+    }
+
+    /** Vrai sur une box Android TV, faux sur un téléphone ou une tablette. */
+    public static boolean isTv(Context ctx) {
+        try {
+            UiModeManager m = (UiModeManager) ctx.getSystemService(Context.UI_MODE_SERVICE);
+            if (m != null && m.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION) return true;
+        } catch (Exception ignored) {
+        }
+        return ctx.getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK);
     }
 
     /** Programme l'ouverture de l'écran TV dans delayMs millisecondes. */
