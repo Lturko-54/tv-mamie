@@ -1,0 +1,53 @@
+# Türk TV
+
+Application Android TV très simple pour la Mi Box S : chaînes turques en plein écran, changement de chaîne avec Haut et Bas, volume normal, pas de sortie possible par erreur.
+
+## Installer sur la box
+
+1. Sur la box : Paramètres > Préférences de l'appareil > Sécurité et restrictions > Sources inconnues > autoriser « Send Files to TV ».
+2. Envoyer `TurkTV.apk` depuis le téléphone avec Send Files to TV, puis l'installer.
+3. Lancer « Türk TV » une première fois.
+4. Désactiver l'économiseur d'écran et la mise en veille automatique (Paramètres > Préférences de l'appareil > Économiseur d'écran).
+
+## Télécommande
+
+- Haut / Bas (ou CH+ / CH-) : chaîne suivante / précédente.
+- Volume : normal.
+- OK : affiche le nom de la chaîne.
+- Retour, Menu et les autres touches : sans effet.
+- Si l'application est quittée par erreur, elle revient toute seule au bout de 10 secondes.
+- Menu caché : 5 appuis sur Retour puis OK.
+
+## Régler à distance : `config.json`
+
+La box relit `config.json` toutes les 2 minutes (GitHub peut ajouter jusqu'à 5 minutes de délai). Pour le modifier depuis le téléphone : ouvrir `config.json` sur GitHub, appuyer sur le crayon, modifier, puis « Commit changes ».
+
+Chaînes : la liste `channels`, dans l'ordre d'affichage. Chaque chaîne a un nom et un ou plusieurs liens (le deuxième sert de secours). Pour cacher une chaîne sans l'effacer, ajouter `"enabled": false`.
+
+```json
+{ "name": "Kanal D", "urls": ["https://lien-principal.m3u8", "https://lien-secours.m3u8"] }
+```
+
+Ordre ponctuel à la box : augmenter `command.id` de 1 (par exemple de 3 à 4) et choisir l'action.
+
+| action | effet |
+|---|---|
+| `reload` | recharge la liste et relance la chaîne en cours |
+| `restart` | redémarre l'application |
+| `play` | lance la chaîne indiquée dans `channel`, par exemple `"channel": "TRT 1"` |
+| `unlock` | ouvre le menu caché et coupe le retour automatique pendant 1 heure |
+
+```json
+"command": { "id": 4, "action": "play", "channel": "TRT 1" }
+```
+
+Le fichier doit rester du JSON valide (guillemets, virgules). S'il est invalide, la box garde simplement l'ancienne liste.
+
+## Recompiler l'APK
+
+Il faut le fichier `keystore.jks` (jamais publié ici) et son mot de passe, sinon la nouvelle version ne pourra pas s'installer par-dessus l'ancienne.
+
+```bash
+sudo apt-get install android-sdk-platform-23 aapt apksigner zipalign dalvik-exchange
+KS_PASS=motdepasse ./build.sh https://raw.githubusercontent.com/Lturko-54/tv-mamie/main/config.json
+```
