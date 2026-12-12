@@ -1,0 +1,151 @@
+{
+  "_aide": "Modifier ce fichier pour changer les chaines. Pour envoyer un ordre a la box : augmenter command.id de 1 et choisir action = reload, restart, play (avec channel) ou unlock.",
+  "checkMinutes": 2,
+  "startChannel": "TRT 1",
+  "command": {
+    "id": 0,
+    "action": "none",
+    "channel": ""
+  },
+  "channels": [
+    {
+      "name": "TRT 1",
+      "urls": [
+        "https://tv-trt1.medya.trt.com.tr/master.m3u8"
+      ]
+    },
+    {
+      "name": "ATV",
+      "urls": [
+        "https://rnttwmjcin.turknet.ercdn.net/lcpmvefbyo/atv/atv_1080p.m3u8",
+        "http://rnttwmjcin.turknet.ercdn.net/lcpmvefbyo/atv/atv_360p.m3u8"
+      ]
+    },
+    {
+      "name": "Kanal D",
+      "urls": [
+        "https://demiroren.daioncdn.net/kanald/kanald.m3u8?app=kanald_web&ce=3"
+      ]
+    },
+    {
+      "name": "Euro D",
+      "urls": [
+        "https://live.duhnet.tv/S2/HLS_LIVE/eurodnp/playlist.m3u8"
+      ]
+    },
+    {
+      "name": "Star TV",
+      "urls": [
+        "https://dogus.daioncdn.net/startv/startv_720p.m3u8?app=a20ac41e-bdc3-4aa1-934d-26b484480ac9&ce=3&sid=8l4w3lst4co5"
+      ]
+    },
+    {
+      "name": "Show Türk",
+      "urls": [
+        "https://rmtftbjlne.turknet.ercdn.net/bpeytmnqyp/showturk/showturk.m3u8"
+      ]
+    },
+    {
+      "name": "Kanal 7",
+      "urls": [
+        "https://kanal7.blutv.com/blutv_kanal7_live/live.m3u8",
+        "https://kanal7-live.daioncdn.net/kanal7/kanal7.m3u8"
+      ]
+    },
+    {
+      "name": "Kanal 7 Avrupa",
+      "urls": [
+        "https://livetv.radyotvonline.net/kanal7live/kanal7avr/playlist.m3u8"
+      ]
+    },
+    {
+      "name": "TV8",
+      "urls": [
+        "https://tv8.daioncdn.net/tv8/tv8.m3u8?app=7ddc255a-ef47-4e81-ab14-c0e5f2949788&ce=3",
+        "https://tv8-live.daioncdn.net/tv8/tv8.m3u8"
+      ]
+    },
+    {
+      "name": "NOW",
+      "urls": [
+        "https://uycyyuuzyh.turknet.ercdn.net/nphindgytw/nowtv/nowtv_720p.m3u8",
+        "https://uycyyuuzyh.turknet.ercdn.net/nphindgytw/nowtv/nowtv.m3u8"
+      ]
+    },
+    {
+      "name": "Beyaz TV",
+      "urls": [
+        "https://beyaztv-live.daioncdn.net/beyaztv/beyaztv.m3u8",
+        "https://mn-nl.mncdn.com/blutv_beyaztv2/live.m3u8"
+      ]
+    },
+    {
+      "name": "TRT Türk",
+      "urls": [
+        "https://tv-trtturk.medya.trt.com.tr/master.m3u8",
+        "https://r.eu.cdn-redge.media/livehls/oeu/mt/live/trt_turk/live.livx/playlist.m3u8"
+      ]
+    },
+    {
+      "name": "TRT Haber",
+      "urls": [
+        "https://tv-trthaber.medya.trt.com.tr/master.m3u8"
+      ]
+    },
+    {
+      "name": "A Haber",
+      "urls": [
+        "https://rnttwmjcin.turknet.ercdn.net/lcpmvefbyo/ahaber/ahaber.m3u8"
+      ]
+    },
+    {
+      "name": "NTV",
+      "urls": [
+        "https://dogus.daioncdn.net/ntv/ntv.m3u8?app=ntv_web"
+      ]
+    },
+    {
+      "name": "CNN Türk",
+      "urls": [
+        "http://85.117.61.84/cnnturk/index.m3u8"
+      ]
+    },
+    {
+      "name": "Habertürk",
+      "urls": [
+        "https://tv.ensonhaber.com/haberturk/haberturk.m3u8"
+      ]
+    },
+    {
+      "name": "Haber Global",
+      "urls": [
+        "https://tv.ensonhaber.com/haberglobal/haberglobal.m3u8"
+      ]
+    },
+    {
+      "name": "TGRT Haber",
+      "urls": [
+        "https://canli.tgrthaber.com/tgrt.m3u8",
+        "https://b01c02nl.mediatriple.net/videoonlylive/mtsxxkzwwuqtglive/broadcast_5fe4598be8e5d.smil/playlist.m3u8"
+      ]
+    },
+    {
+      "name": "Halk TV",
+      "urls": [
+        "https://halktv-live.daioncdn.net/halktv/halktv.m3u8"
+      ]
+    },
+    {
+      "name": "Çiftçi TV",
+      "urls": [
+        "https://live.artidijitalmedya.com/artidijital_ciftcitv/ciftcitv/playlist.m3u8"
+      ]
+    },
+    {
+      "name": "Diyanet TV",
+      "urls": [
+        "https://eustr73.mediatriple.net/videoonlylive/mtikoimxnztxlive/broadcast_5e3bf95a47e07.smil/playlist.m3u8"
+      ]
+    }
+  ]
+}
