@@ -81,6 +81,11 @@ public class MainActivity extends Activity {
     private long armedUntil = 0;
 
     private boolean restarting = false;
+    /** Vrai pendant une attente volontaire (message, pause avant nouvel essai) : le chien de garde ne doit rien faire. */
+    private boolean waiting = false;
+    /** Vrai entre BUFFERING_START et BUFFERING_END. */
+    private boolean buffering = false;
+    private static final long FROZEN_TIMEOUT = 60000;
     private long preparedAt = 0;
     private final java.util.ArrayList<Long> bufEvents = new java.util.ArrayList<Long>();
     private static final int[] LADDER = {1080, 720};
@@ -179,6 +184,7 @@ public class MainActivity extends Activity {
             @Override
             public void onPrepared(MediaPlayer mp) {
                 prepared = true;
+                buffering = false;
                 preparedAt = System.currentTimeMillis();
                 showQuality(mp);
                 lastPos = -1;
@@ -217,6 +223,7 @@ public class MainActivity extends Activity {
             @Override
             public boolean onInfo(MediaPlayer mp, int what, int extra) {
                 if (what == MediaPlayer.MEDIA_INFO_BUFFERING_START) {
+                    buffering = true;
                     showStatus("Yükleniyor…");
                     noteBuffering();
                 }
@@ -225,6 +232,7 @@ public class MainActivity extends Activity {
                 }
                 if (what == MediaPlayer.MEDIA_INFO_BUFFERING_END
                         || what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
+                    buffering = false;
                     hideStatus();
                     lastPosChange = System.currentTimeMillis();
                 }
@@ -304,6 +312,8 @@ public class MainActivity extends Activity {
 
     private void playStream() {
         if (!started) return;
+        waiting = false;
+        buffering = false;
         gen++;
         h.removeCallbacks(zapRunnable);
         Config.Channel ch = config.channels.get(index);
@@ -362,6 +372,7 @@ public class MainActivity extends Activity {
             return;
         }
         final int g = gen;
+        waiting = true;
         if (!isNetworkConnected()) {
             showStatus("İnternet bağlantısı bekleniyor…");
             h.postDelayed(new Runnable() {
@@ -405,29 +416,32 @@ public class MainActivity extends Activity {
         @Override
         public void run() {
             if (!started) return;
+            h.postDelayed(this, WATCHDOG_EVERY);
+            if (waiting) return; // attente volontaire en cours : ne pas la casser
             long now = System.currentTimeMillis();
             if (!prepared) {
                 if (now - prepareStart > PREPARE_TIMEOUT) onStreamFailed();
-            } else {
-                int pos = -1;
-                try {
-                    pos = video.getCurrentPosition();
-                } catch (Exception ignored) {
-                }
-                if (pos != lastPos) {
-                    lastPos = pos;
-                    lastPosChange = now;
-                } else if (now - lastPosChange > STALL_TIMEOUT) {
-                    // image figée : on relance la même chaîne
-                    lastPosChange = now;
-                    onStreamFailedSoft();
-                }
-                if (!video.isPlaying() && now - lastPosChange > STALL_TIMEOUT) {
-                    lastPosChange = now;
-                    onStreamFailedSoft();
-                }
+                return;
             }
-            h.postDelayed(this, WATCHDOG_EVERY);
+            int pos = -1;
+            boolean playing = false;
+            try {
+                pos = video.getCurrentPosition();
+                playing = video.isPlaying();
+            } catch (Exception ignored) {
+            }
+            if (pos != lastPos) {
+                lastPos = pos;
+                lastPosChange = now;
+                return;
+            }
+            // Position immobile : 20 s si le lecteur attend des données ou est arrêté,
+            // 60 s s'il dit lire normalement (certains lecteurs n'avancent pas la position en direct).
+            long limit = (buffering || !playing) ? STALL_TIMEOUT : FROZEN_TIMEOUT;
+            if (now - lastPosChange > limit) {
+                lastPosChange = now;
+                onStreamFailedSoft();
+            }
         }
     };
 
@@ -501,6 +515,7 @@ public class MainActivity extends Activity {
         gen++;
         index = nextIndex(dir);
         streamIdx = 0;
+        waiting = true;
         prefs.edit().putString("lastChannel", config.channels.get(index).name).apply();
         showInfo();
         showStatus("Yükleniyor…");
