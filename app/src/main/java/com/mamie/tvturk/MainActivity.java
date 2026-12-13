@@ -82,7 +82,7 @@ public class MainActivity extends Activity {
     private boolean restarting = false;
     private long preparedAt = 0;
     private final java.util.ArrayList<Long> bufEvents = new java.util.ArrayList<Long>();
-    private static final int[] LADDER = {1080, 720, 480, 360};
+    private static final int[] LADDER = {1080, 720};
     private static final long BUF_WINDOW = 120000;
     private static final int BUF_LIMIT = 3;
     private static final long CAP_DURATION = 6 * 60 * 60 * 1000L;
