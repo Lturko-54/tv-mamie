@@ -80,6 +80,12 @@ public class MainActivity extends Activity {
     private long armedUntil = 0;
 
     private boolean restarting = false;
+    private long preparedAt = 0;
+    private final java.util.ArrayList<Long> bufEvents = new java.util.ArrayList<Long>();
+    private static final int[] LADDER = {1080, 720, 480, 360};
+    private static final long BUF_WINDOW = 120000;
+    private static final int BUF_LIMIT = 3;
+    private static final long CAP_DURATION = 6 * 60 * 60 * 1000L;
     private boolean tv = true;
     private AlertDialog adminDialog;
     private Thread poller;
@@ -161,6 +167,7 @@ public class MainActivity extends Activity {
             @Override
             public void onPrepared(MediaPlayer mp) {
                 prepared = true;
+                preparedAt = System.currentTimeMillis();
                 lastPos = -1;
                 lastPosChange = System.currentTimeMillis();
                 consecutiveFails = 0;
@@ -198,6 +205,7 @@ public class MainActivity extends Activity {
             public boolean onInfo(MediaPlayer mp, int what, int extra) {
                 if (what == MediaPlayer.MEDIA_INFO_BUFFERING_START) {
                     showStatus("Yükleniyor…");
+                    noteBuffering();
                 } else if (what == MediaPlayer.MEDIA_INFO_BUFFERING_END
                         || what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
                     hideStatus();
@@ -271,6 +279,7 @@ public class MainActivity extends Activity {
         index = ((i % config.channels.size()) + config.channels.size()) % config.channels.size();
         streamIdx = 0;
         softRetries = 0;
+        bufEvents.clear();
         prefs.edit().putString("lastChannel", config.channels.get(index).name).apply();
         if (show) showInfo();
         playStream();
@@ -294,7 +303,7 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) {
         }
         final int g = gen;
-        final int maxHeight = config.maxHeight;
+        final int maxHeight = effectiveMaxHeight();
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -409,6 +418,7 @@ public class MainActivity extends Activity {
     private int softRetries = 0;
 
     private void onStreamFailedSoft() {
+        if (noteBuffering()) return;
         if (softRetries < 1) {
             softRetries++;
             playStream();
@@ -416,6 +426,44 @@ public class MainActivity extends Activity {
             softRetries = 0;
             onStreamFailed();
         }
+    }
+
+    // ---------------------------------------------------------------- qualité dégradée automatique
+
+    /** Plafond propre à la chaîne en cours (0 = aucun), valable 6 heures. */
+    private int channelCap() {
+        String n = config.channels.get(index).name;
+        if (System.currentTimeMillis() - prefs.getLong("capT_" + n, 0) > CAP_DURATION) return 0;
+        return prefs.getInt("cap_" + n, 0);
+    }
+
+    private int effectiveMaxHeight() {
+        int base = config.maxHeight, cap = channelCap();
+        if (cap <= 0) return base;
+        return base <= 0 ? cap : Math.min(base, cap);
+    }
+
+    /** Compte les coupures ; au-delà de 3 en 2 minutes, baisse la qualité. Vrai si la qualité a été baissée. */
+    private boolean noteBuffering() {
+        long now = System.currentTimeMillis();
+        if (!prepared || now - preparedAt < 10000) return false; // chargement normal au démarrage
+        bufEvents.add(now);
+        while (!bufEvents.isEmpty() && now - bufEvents.get(0) > BUF_WINDOW) bufEvents.remove(0);
+        if (bufEvents.size() < BUF_LIMIT) return false;
+        bufEvents.clear();
+        int cur = effectiveMaxHeight(), next = -1;
+        for (int v : LADDER) {
+            if (cur <= 0 || v < cur) {
+                next = v;
+                break;
+            }
+        }
+        if (next < 0) return false; // déjà au plus bas
+        String n = config.channels.get(index).name;
+        prefs.edit().putInt("cap_" + n, next).putLong("capT_" + n, now).apply();
+        softRetries = 0;
+        playStream();
+        return true;
     }
 
     private int nextIndex(int dir) {
@@ -671,6 +719,12 @@ public class MainActivity extends Activity {
         for (int i = 0; i < failedUntil.length; i++) {
             if (failedUntil[i] > now) ko.append(config.channels.get(i).name).append(", ");
         }
+        StringBuilder caps = new StringBuilder();
+        for (Config.Channel c : config.channels) {
+            if (now - prefs.getLong("capT_" + c.name, 0) <= CAP_DURATION && prefs.getInt("cap_" + c.name, 0) > 0)
+                caps.append(c.name).append(' ').append(prefs.getInt("cap_" + c.name, 0)).append("p, ");
+        }
+        sb.append("Qualité réduite : ").append(caps.length() == 0 ? "aucune" : caps.substring(0, caps.length() - 2)).append('\n');
         sb.append("En panne : ").append(ko.length() == 0 ? "aucune" : ko.substring(0, ko.length() - 2));
         adminDialog = new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
                 .setTitle("Infos")
