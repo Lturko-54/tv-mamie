@@ -60,6 +60,7 @@ public class MainActivity extends Activity {
     private VideoView video;
     private TextView info;
     private TextView status;
+    private TextView quality;
 
     private Config config;
     private long[] failedUntil;
@@ -161,6 +162,21 @@ public class MainActivity extends Activity {
         root.addView(status, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
 
+        quality = new TextView(this);
+        quality.setTextColor(Color.WHITE);
+        quality.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
+        quality.setShadowLayer(6, 2, 2, Color.BLACK);
+        GradientDrawable qbg = new GradientDrawable();
+        qbg.setColor(0xAA000000);
+        qbg.setCornerRadius(dp(12));
+        quality.setBackground(qbg);
+        quality.setPadding(dp(18), dp(8), dp(18), dp(8));
+        quality.setVisibility(View.GONE);
+        FrameLayout.LayoutParams qp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
+        qp.setMargins(dp(40), dp(30), dp(40), dp(30));
+        root.addView(quality, qp);
+
         setContentView(root);
 
         video.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
@@ -168,6 +184,7 @@ public class MainActivity extends Activity {
             public void onPrepared(MediaPlayer mp) {
                 prepared = true;
                 preparedAt = System.currentTimeMillis();
+                showQuality(mp);
                 lastPos = -1;
                 lastPosChange = System.currentTimeMillis();
                 consecutiveFails = 0;
@@ -206,7 +223,11 @@ public class MainActivity extends Activity {
                 if (what == MediaPlayer.MEDIA_INFO_BUFFERING_START) {
                     showStatus("Yükleniyor…");
                     noteBuffering();
-                } else if (what == MediaPlayer.MEDIA_INFO_BUFFERING_END
+                }
+                if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
+                    showQuality(mp);
+                }
+                if (what == MediaPlayer.MEDIA_INFO_BUFFERING_END
                         || what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
                     hideStatus();
                     lastPosChange = System.currentTimeMillis();
@@ -516,6 +537,27 @@ public class MainActivity extends Activity {
         info.setVisibility(View.VISIBLE);
         h.removeCallbacks(hideInfo);
         h.postDelayed(hideInfo, INFO_DURATION);
+    }
+
+    private final Runnable hideQuality = new Runnable() {
+        @Override
+        public void run() {
+            quality.setVisibility(View.GONE);
+        }
+    };
+
+    /** Affiche la qualité réelle de l'image en bas à droite pendant 5 secondes. */
+    private void showQuality(MediaPlayer mp) {
+        int hgt = 0;
+        try {
+            hgt = mp.getVideoHeight();
+        } catch (Exception ignored) {
+        }
+        if (hgt <= 0) return;
+        quality.setText(hgt + "p");
+        quality.setVisibility(View.VISIBLE);
+        h.removeCallbacks(hideQuality);
+        h.postDelayed(hideQuality, INFO_DURATION);
     }
 
     private void showStatus(String text) {
