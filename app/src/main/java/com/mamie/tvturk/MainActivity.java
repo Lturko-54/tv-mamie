@@ -553,7 +553,7 @@ public class MainActivity extends Activity {
         quality.setText(hgt + "p");
         quality.setVisibility(View.VISIBLE);
         h.removeCallbacks(hideQuality);
-        h.postDelayed(hideQuality, INFO_DURATION);
+        h.postDelayed(hideQuality, 3000);
     }
 
     private void showStatus(String text) {
