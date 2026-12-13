@@ -12,10 +12,10 @@ import android.content.res.Configuration;
 /** Redémarre l'application automatiquement en cas de plantage. */
 public class App extends Application {
 
-    @Override
     /** Heure de démarrage du processus (horloge depuis l'allumage). */
     public static long startedAt = 0;
 
+    @Override
     public void onCreate() {
         super.onCreate();
         startedAt = android.os.SystemClock.elapsedRealtime();
