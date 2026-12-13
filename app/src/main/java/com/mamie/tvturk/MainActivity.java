@@ -282,8 +282,8 @@ public class MainActivity extends Activity {
         h.removeCallbacks(zapRunnable);
         Config.Channel ch = config.channels.get(index);
         if (streamIdx >= ch.streams.size()) streamIdx = 0;
-        Config.Stream s = ch.streams.get(streamIdx);
-        Map<String, String> headers = new HashMap<String, String>();
+        final Config.Stream s = ch.streams.get(streamIdx);
+        final Map<String, String> headers = new HashMap<String, String>();
         headers.put("User-Agent", s.userAgent != null && s.userAgent.length() > 0 ? s.userAgent : Config.DEFAULT_UA);
         if (s.referer != null && s.referer.length() > 0) headers.put("Referer", s.referer);
         prepared = false;
@@ -293,18 +293,32 @@ public class MainActivity extends Activity {
             video.stopPlayback();
         } catch (Exception ignored) {
         }
-        try {
-            video.setVideoURI(Uri.parse(s.url), headers);
-            video.start();
-        } catch (Exception e) {
-            final int g = gen;
-            h.postDelayed(new Runnable() {
-                @Override
-                public void run() {
-                    if (g == gen) onStreamFailed();
-                }
-            }, 1000);
-        }
+        final int g = gen;
+        final int maxHeight = config.maxHeight;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final String url = Config.pickVariant(s.url, headers, maxHeight);
+                h.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (g != gen || !started) return;
+                        prepareStart = System.currentTimeMillis();
+                        try {
+                            video.setVideoURI(Uri.parse(url), headers);
+                            video.start();
+                        } catch (Exception e) {
+                            h.postDelayed(new Runnable() {
+                                @Override
+                                public void run() {
+                                    if (g == gen) onStreamFailed();
+                                }
+                            }, 1000);
+                        }
+                    }
+                });
+            }
+        }, "variant").start();
     }
 
     private void onStreamFailed() {

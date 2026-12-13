@@ -41,6 +41,8 @@ public class Config {
     public String commandAction;
     public String commandChannel;
     public int checkMinutes = 2;
+    /** Qualité maximale (hauteur d'image) ; 0 = laisser le lecteur choisir. */
+    public int maxHeight = 1080;
     public String raw;
 
     public static Config parse(String json) throws Exception {
@@ -49,6 +51,7 @@ public class Config {
         c.raw = json;
         c.startChannel = o.optString("startChannel", null);
         c.checkMinutes = Math.max(1, Math.min(60, o.optInt("checkMinutes", 2)));
+        c.maxHeight = Math.max(0, o.optInt("maxHeight", 1080));
         JSONArray arr = o.getJSONArray("channels");
         for (int i = 0; i < arr.length(); i++) {
             JSONObject ch = arr.getJSONObject(i);
@@ -145,6 +148,88 @@ public class Config {
             return parse(readAll(con.getInputStream()));
         } finally {
             if (con != null) con.disconnect();
+        }
+    }
+
+    /**
+     * Si le lien est une liste multi-qualités (HLS), renvoie la meilleure qualité
+     * dont la hauteur ne dépasse pas maxHeight. En cas de doute, renvoie le lien d'origine.
+     */
+    public static String pickVariant(String url, java.util.Map<String, String> headers, int maxHeight) {
+        if (maxHeight <= 0) return url;
+        HttpURLConnection con = null;
+        try {
+            con = (HttpURLConnection) new URL(url).openConnection();
+            con.setConnectTimeout(8000);
+            con.setReadTimeout(8000);
+            for (java.util.Map.Entry<String, String> e : headers.entrySet()) con.setRequestProperty(e.getKey(), e.getValue());
+            if (con.getResponseCode() != 200) return url;
+            InputStream in = con.getInputStream();
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0 && bos.size() < 256 * 1024) bos.write(buf, 0, n);
+            in.close();
+            String text = new String(bos.toByteArray(), "UTF-8");
+            if (!text.contains("#EXT-X-STREAM-INF")) return url;
+            // son séparé de l'image : on ne touche à rien
+            if (text.contains("TYPE=AUDIO") && text.contains("URI=")) return url;
+            URL base = con.getURL();
+            String[] lines = text.split("\\r?\\n");
+            String best = null, lowest = null;
+            long bestBw = -1;
+            int lowestH = Integer.MAX_VALUE;
+            for (int i = 0; i < lines.length; i++) {
+                String l = lines[i].trim();
+                if (!l.startsWith("#EXT-X-STREAM-INF")) continue;
+                int h = attrHeight(l);
+                long bw = attrLong(l, "BANDWIDTH=");
+                String uri = null;
+                for (int j = i + 1; j < lines.length; j++) {
+                    String u = lines[j].trim();
+                    if (u.length() == 0 || u.startsWith("#")) continue;
+                    uri = u;
+                    break;
+                }
+                if (uri == null || h <= 0) return url; // qualité inconnue : on laisse faire le lecteur
+                String abs = new URL(base, uri).toString();
+                if (h <= maxHeight && bw > bestBw) {
+                    bestBw = bw;
+                    best = abs;
+                }
+                if (h < lowestH) {
+                    lowestH = h;
+                    lowest = abs;
+                }
+            }
+            if (best != null) return best;
+            return lowest != null ? lowest : url;
+        } catch (Exception e) {
+            return url;
+        } finally {
+            if (con != null) con.disconnect();
+        }
+    }
+
+    private static int attrHeight(String l) {
+        int i = l.indexOf("RESOLUTION=");
+        if (i < 0) return -1;
+        String r = l.substring(i + 11).split(",")[0];
+        int x = r.indexOf('x');
+        try {
+            return x < 0 ? -1 : Integer.parseInt(r.substring(x + 1).trim());
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    private static long attrLong(String l, String key) {
+        int i = l.indexOf(key);
+        if (i < 0) return 0;
+        try {
+            return Long.parseLong(l.substring(i + key.length()).split(",")[0].trim());
+        } catch (Exception e) {
+            return 0;
         }
     }
 

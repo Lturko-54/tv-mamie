@@ -1,6 +1,7 @@
 {
-  "_aide": "Modifier ce fichier pour changer les chaines. Pour envoyer un ordre a la box : augmenter command.id de 1 et choisir action = reload, restart, play (avec channel) ou unlock.",
+  "_aide": "Modifier ce fichier pour changer les chaines. Pour envoyer un ordre a la box : augmenter command.id de 1 et choisir action = reload, restart, play (avec channel) ou unlock. maxHeight = qualite maximale (1080, 720 ou 0 pour automatique).",
   "checkMinutes": 2,
+  "maxHeight": 1080,
   "startChannel": "TRT 1",
   "command": {
     "id": 0,
