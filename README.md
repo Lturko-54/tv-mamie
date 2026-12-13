@@ -54,9 +54,11 @@ Le fichier doit rester du JSON valide (guillemets, virgules). S'il est invalide,
 
 ## Recompiler l'APK
 
-Il faut le fichier `keystore.jks` (jamais publié ici) et son mot de passe, sinon la nouvelle version ne pourra pas s'installer par-dessus l'ancienne.
+GitHub compile l'application tout seul à chaque modification du code (onglet Actions) et publie une APK non signée dans les Releases (`TurkTV-unsigned.apk`). Pour qu'elle s'installe par-dessus la version de la box, il faut la signer avec `keystore.jks` (jamais publié ici) :
 
 ```bash
-sudo apt-get install android-sdk-platform-23 aapt apksigner zipalign dalvik-exchange
-KS_PASS=motdepasse ./build.sh https://raw.githubusercontent.com/Lturko-54/tv-mamie/main/config.json
+zipalign -f 4 TurkTV-unsigned.apk aligned.apk
+apksigner sign --ks keystore.jks --ks-key-alias tv --out TurkTV.apk aligned.apk
 ```
+
+L'application utilise le lecteur ExoPlayer (Media3) : qualité adaptée automatiquement entre 720p et `maxHeight`, retour au direct en cas de retard, redémarrage automatique chaque nuit vers 4 h.

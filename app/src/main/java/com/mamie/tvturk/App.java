@@ -13,8 +13,12 @@ import android.content.res.Configuration;
 public class App extends Application {
 
     @Override
+    /** Heure de démarrage du processus (horloge depuis l'allumage). */
+    public static long startedAt = 0;
+
     public void onCreate() {
         super.onCreate();
+        startedAt = android.os.SystemClock.elapsedRealtime();
         final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
             @Override

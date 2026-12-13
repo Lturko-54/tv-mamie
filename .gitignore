@@ -1,3 +1,6 @@
 build/
 *.idsig
 keystore.jks
+.gradle/
+app/build/
+local.properties

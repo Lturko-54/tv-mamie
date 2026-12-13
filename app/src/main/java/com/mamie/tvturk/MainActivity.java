@@ -12,14 +12,13 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
-import android.media.MediaPlayer;
 import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
-import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -28,11 +27,22 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
-import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.VideoView;
+
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.MimeTypes;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.common.TrackSelectionParameters;
+import androidx.media3.common.VideoSize;
+import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.ui.AspectRatioFrameLayout;
+import androidx.media3.ui.PlayerView;
 
 import java.text.SimpleDateFormat;
+import java.util.Calendar;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -42,8 +52,9 @@ import java.util.Map;
 public class MainActivity extends Activity {
 
     // Délais (ms)
-    private static final long PREPARE_TIMEOUT = 25000;
-    private static final long STALL_TIMEOUT = 20000;
+    private static final long PREPARE_TIMEOUT = 30000;
+    private static final long STALL_TIMEOUT = 30000;
+    private static final long FROZEN_TIMEOUT = 60000;
     private static final long WATCHDOG_EVERY = 3000;
     private static final long ZAP_DELAY = 700;
     private static final long INFO_DURATION = 5000;
@@ -53,11 +64,16 @@ public class MainActivity extends Activity {
     private static final long GUARD_OFF_UNLOCK = 60 * 60 * 1000;
     private static final long BACK_WINDOW = 3000;
     private static final long ARMED_WINDOW = 5000;
+    /** Qualité minimale : jamais en dessous de 720p quand la chaîne le permet. */
+    private static final int MIN_HEIGHT = 720;
+    /** Redémarrage de nuit, entre 4 h 00 et 4 h 10. */
+    private static final int NIGHTLY_HOUR = 4;
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private SharedPreferences prefs;
 
-    private VideoView video;
+    private PlayerView playerView;
+    private ExoPlayer player;
     private TextView info;
     private TextView status;
     private TextView quality;
@@ -71,27 +87,22 @@ public class MainActivity extends Activity {
     private int gen = 0;
 
     private boolean started = false;
+    /** Vrai dès que la chaîne en cours a affiché une première image. */
     private boolean prepared = false;
     private long prepareStart = 0;
-    private int lastPos = -1;
+    private long lastPos = -1;
     private long lastPosChange = 0;
+    private boolean buffering = false;
+    private long bufferingSince = 0;
+    private int curHeight = 0;
+    /** Vrai pendant une attente volontaire (message, pause avant nouvel essai) : le chien de garde ne fait rien. */
+    private boolean waiting = false;
 
     private int backCount = 0;
     private long lastBackTime = 0;
     private long armedUntil = 0;
 
     private boolean restarting = false;
-    /** Vrai pendant une attente volontaire (message, pause avant nouvel essai) : le chien de garde ne doit rien faire. */
-    private boolean waiting = false;
-    /** Vrai entre BUFFERING_START et BUFFERING_END. */
-    private boolean buffering = false;
-    private static final long FROZEN_TIMEOUT = 60000;
-    private long preparedAt = 0;
-    private final java.util.ArrayList<Long> bufEvents = new java.util.ArrayList<Long>();
-    private static final int[] LADDER = {1080, 720};
-    private static final long BUF_WINDOW = 120000;
-    private static final int BUF_LIMIT = 3;
-    private static final long CAP_DURATION = 6 * 60 * 60 * 1000L;
     private boolean tv = true;
     private AlertDialog adminDialog;
     private Thread poller;
@@ -132,11 +143,14 @@ public class MainActivity extends Activity {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
 
-        video = new VideoView(this);
-        video.setFocusable(false);
-        FrameLayout.LayoutParams vp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER);
-        root.addView(video, vp);
+        playerView = new PlayerView(this);
+        playerView.setUseController(false);
+        playerView.setFocusable(false);
+        playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
+        playerView.setShutterBackgroundColor(Color.BLACK);
+        playerView.setKeepContentOnPlayerReset(true);
+        root.addView(playerView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER));
 
         info = new TextView(this);
         info.setTextColor(Color.WHITE);
@@ -179,70 +193,101 @@ public class MainActivity extends Activity {
         root.addView(quality, qp);
 
         setContentView(root);
-
-        video.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
-            @Override
-            public void onPrepared(MediaPlayer mp) {
-                prepared = true;
-                buffering = false;
-                preparedAt = System.currentTimeMillis();
-                showQuality(mp);
-                lastPos = -1;
-                lastPosChange = System.currentTimeMillis();
-                consecutiveFails = 0;
-                if (index < failedUntil.length) failedUntil[index] = 0;
-                hideStatus();
-                try {
-                    mp.setLooping(false);
-                } catch (Exception ignored) {
-                }
-                video.start();
-            }
-        });
-        video.setOnErrorListener(new MediaPlayer.OnErrorListener() {
-            @Override
-            public boolean onError(MediaPlayer mp, int what, int extra) {
-                final int g = gen;
-                h.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        if (g == gen) onStreamFailed();
-                    }
-                });
-                return true; // pas de fenêtre d'erreur Android
-            }
-        });
-        video.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
-            @Override
-            public void onCompletion(MediaPlayer mp) {
-                // un direct ne doit pas « finir » : on relance
-                playStream();
-            }
-        });
-        video.setOnInfoListener(new MediaPlayer.OnInfoListener() {
-            @Override
-            public boolean onInfo(MediaPlayer mp, int what, int extra) {
-                if (what == MediaPlayer.MEDIA_INFO_BUFFERING_START) {
-                    buffering = true;
-                    showStatus("Yükleniyor…");
-                    noteBuffering();
-                }
-                if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
-                    showQuality(mp);
-                }
-                if (what == MediaPlayer.MEDIA_INFO_BUFFERING_END
-                        || what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
-                    buffering = false;
-                    hideStatus();
-                    lastPosChange = System.currentTimeMillis();
-                }
-                return true;
-            }
-        });
     }
 
     private int dp(int v) {
         return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics());
+    }
+
+    // ---------------------------------------------------------------- lecteur ExoPlayer
+
+    private final Player.Listener playerListener = new Player.Listener() {
+        @Override
+        public void onPlaybackStateChanged(int state) {
+            if (state == Player.STATE_BUFFERING) {
+                if (!buffering) bufferingSince = System.currentTimeMillis();
+                buffering = true;
+                if (prepared) h.postDelayed(showLoadingIfStillBuffering, 1500);
+            } else if (state == Player.STATE_READY) {
+                buffering = false;
+                h.removeCallbacks(showLoadingIfStillBuffering);
+                lastPosChange = System.currentTimeMillis();
+                if (!prepared) {
+                    prepared = true;
+                    consecutiveFails = 0;
+                    if (index < failedUntil.length) failedUntil[index] = 0;
+                }
+                hideStatus();
+            } else if (state == Player.STATE_ENDED) {
+                // un direct ne doit pas « finir » : on relance
+                final int g = gen;
+                h.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (g == gen && !waiting) playStream();
+                    }
+                });
+            }
+        }
+
+        @Override
+        public void onPlayerError(PlaybackException error) {
+            if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW && player != null) {
+                // retard sur le direct : on revient simplement au direct
+                player.seekToDefaultPosition();
+                player.prepare();
+                return;
+            }
+            final int g = gen;
+            h.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (g == gen && !waiting) onStreamFailed();
+                }
+            });
+        }
+
+        @Override
+        public void onVideoSizeChanged(VideoSize videoSize) {
+            if (videoSize.height > 0 && videoSize.height != curHeight) {
+                curHeight = videoSize.height;
+                showQuality(curHeight);
+            }
+        }
+    };
+
+    private final Runnable showLoadingIfStillBuffering = new Runnable() {
+        @Override
+        public void run() {
+            if (buffering && !waiting) showStatus("Yükleniyor…");
+        }
+    };
+
+    private void createPlayer() {
+        if (player != null) return;
+        player = new ExoPlayer.Builder(this).build();
+        player.addListener(playerListener);
+        playerView.setPlayer(player);
+        applyTrackLimits();
+    }
+
+    private void releasePlayer() {
+        if (player == null) return;
+        playerView.setPlayer(null);
+        player.removeListener(playerListener);
+        player.release();
+        player = null;
+    }
+
+    /** Qualité entre 720p (si possible) et maxHeight de config.json (1080p par défaut). */
+    private void applyTrackLimits() {
+        if (player == null || config == null) return;
+        int max = config.maxHeight;
+        TrackSelectionParameters.Builder b = player.getTrackSelectionParameters().buildUpon();
+        if (max > 0) b.setMaxVideoSize(Integer.MAX_VALUE, max);
+        else b.clearVideoSizeConstraints();
+        b.setMinVideoSize(0, max > 0 ? Math.min(MIN_HEIGHT, max) : MIN_HEIGHT);
+        player.setTrackSelectionParameters(b.build());
     }
 
     // ---------------------------------------------------------------- cycle de vie
@@ -252,6 +297,7 @@ public class MainActivity extends Activity {
         super.onStart();
         started = true;
         App.cancelLaunch(this);
+        createPlayer();
         if (isInteractive()) {
             playChannel(index, true);
         }
@@ -263,7 +309,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        if (started && !video.isPlaying() && prepared) playStream();
+        if (started && player != null && prepared && !player.isPlaying() && !waiting) playStream();
     }
 
     @Override
@@ -273,10 +319,7 @@ public class MainActivity extends Activity {
         gen++;
         h.removeCallbacksAndMessages(null);
         stopPolling();
-        try {
-            video.stopPlayback();
-        } catch (Exception ignored) {
-        }
+        releasePlayer();
         prepared = false;
         if (adminDialog != null && adminDialog.isShowing()) adminDialog.dismiss();
         // Retour automatique sur la TV si l'application a été quittée par erreur
@@ -304,64 +347,62 @@ public class MainActivity extends Activity {
         index = ((i % config.channels.size()) + config.channels.size()) % config.channels.size();
         streamIdx = 0;
         softRetries = 0;
-        bufEvents.clear();
         prefs.edit().putString("lastChannel", config.channels.get(index).name).apply();
         if (show) showInfo();
         playStream();
     }
 
     private void playStream() {
-        if (!started) return;
+        if (!started || player == null) return;
         waiting = false;
         buffering = false;
+        prepared = false;
+        curHeight = 0;
         gen++;
         h.removeCallbacks(zapRunnable);
+        h.removeCallbacks(showLoadingIfStillBuffering);
         Config.Channel ch = config.channels.get(index);
         if (streamIdx >= ch.streams.size()) streamIdx = 0;
-        final Config.Stream s = ch.streams.get(streamIdx);
-        final Map<String, String> headers = new HashMap<String, String>();
-        headers.put("User-Agent", s.userAgent != null && s.userAgent.length() > 0 ? s.userAgent : Config.DEFAULT_UA);
-        if (s.referer != null && s.referer.length() > 0) headers.put("Referer", s.referer);
-        prepared = false;
+        Config.Stream s = ch.streams.get(streamIdx);
+
+        DefaultHttpDataSource.Factory ds = new DefaultHttpDataSource.Factory()
+                .setUserAgent(s.userAgent != null && s.userAgent.length() > 0 ? s.userAgent : Config.DEFAULT_UA)
+                .setAllowCrossProtocolRedirects(true)
+                .setConnectTimeoutMs(10000)
+                .setReadTimeoutMs(15000);
+        if (s.referer != null && s.referer.length() > 0) {
+            Map<String, String> headers = new HashMap<String, String>();
+            headers.put("Referer", s.referer);
+            ds.setDefaultRequestProperties(headers);
+        }
+        MediaItem.Builder item = new MediaItem.Builder().setUri(s.url);
+        if (s.url.toLowerCase(Locale.ROOT).contains(".m3u8")) item.setMimeType(MimeTypes.APPLICATION_M3U8);
+
         prepareStart = System.currentTimeMillis();
+        lastPos = -1;
+        lastPosChange = prepareStart;
         showStatus("Yükleniyor…");
         try {
-            video.stopPlayback();
-        } catch (Exception ignored) {
+            player.stop();
+            player.setMediaSource(new DefaultMediaSourceFactory(ds).createMediaSource(item.build()));
+            player.setPlayWhenReady(true);
+            player.prepare();
+        } catch (Exception e) {
+            final int g = gen;
+            h.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    if (g == gen) onStreamFailed();
+                }
+            }, 1000);
         }
-        final int g = gen;
-        final int maxHeight = effectiveMaxHeight();
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                final String url = Config.pickVariant(s.url, headers, maxHeight);
-                h.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        if (g != gen || !started) return;
-                        prepareStart = System.currentTimeMillis();
-                        try {
-                            video.setVideoURI(Uri.parse(url), headers);
-                            video.start();
-                        } catch (Exception e) {
-                            h.postDelayed(new Runnable() {
-                                @Override
-                                public void run() {
-                                    if (g == gen) onStreamFailed();
-                                }
-                            }, 1000);
-                        }
-                    }
-                });
-            }
-        }, "variant").start();
     }
 
     private void onStreamFailed() {
         if (!started) return;
         gen++;
         try {
-            video.stopPlayback();
+            if (player != null) player.stop();
         } catch (Exception ignored) {
         }
         prepared = false;
@@ -417,28 +458,25 @@ public class MainActivity extends Activity {
         public void run() {
             if (!started) return;
             h.postDelayed(this, WATCHDOG_EVERY);
-            if (waiting) return; // attente volontaire en cours : ne pas la casser
+            checkNightlyRestart();
+            if (waiting || player == null) return; // attente volontaire en cours : ne pas la casser
             long now = System.currentTimeMillis();
             if (!prepared) {
                 if (now - prepareStart > PREPARE_TIMEOUT) onStreamFailed();
                 return;
             }
-            int pos = -1;
-            boolean playing = false;
-            try {
-                pos = video.getCurrentPosition();
-                playing = video.isPlaying();
-            } catch (Exception ignored) {
+            if (buffering) {
+                if (now - bufferingSince > STALL_TIMEOUT) {
+                    bufferingSince = now;
+                    onStreamFailedSoft();
+                }
+                return;
             }
+            long pos = player.getCurrentPosition();
             if (pos != lastPos) {
                 lastPos = pos;
                 lastPosChange = now;
-                return;
-            }
-            // Position immobile : 20 s si le lecteur attend des données ou est arrêté,
-            // 60 s s'il dit lire normalement (certains lecteurs n'avancent pas la position en direct).
-            long limit = (buffering || !playing) ? STALL_TIMEOUT : FROZEN_TIMEOUT;
-            if (now - lastPosChange > limit) {
+            } else if (now - lastPosChange > FROZEN_TIMEOUT) {
                 lastPosChange = now;
                 onStreamFailedSoft();
             }
@@ -449,7 +487,6 @@ public class MainActivity extends Activity {
     private int softRetries = 0;
 
     private void onStreamFailedSoft() {
-        if (noteBuffering()) return;
         if (softRetries < 1) {
             softRetries++;
             playStream();
@@ -459,42 +496,16 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ---------------------------------------------------------------- qualité dégradée automatique
-
-    /** Plafond propre à la chaîne en cours (0 = aucun), valable 6 heures. */
-    private int channelCap() {
-        String n = config.channels.get(index).name;
-        if (System.currentTimeMillis() - prefs.getLong("capT_" + n, 0) > CAP_DURATION) return 0;
-        return prefs.getInt("cap_" + n, 0);
-    }
-
-    private int effectiveMaxHeight() {
-        int base = config.maxHeight, cap = channelCap();
-        if (cap <= 0) return base;
-        return base <= 0 ? cap : Math.min(base, cap);
-    }
-
-    /** Compte les coupures ; au-delà de 3 en 2 minutes, baisse la qualité. Vrai si la qualité a été baissée. */
-    private boolean noteBuffering() {
-        long now = System.currentTimeMillis();
-        if (!prepared || now - preparedAt < 10000) return false; // chargement normal au démarrage
-        bufEvents.add(now);
-        while (!bufEvents.isEmpty() && now - bufEvents.get(0) > BUF_WINDOW) bufEvents.remove(0);
-        if (bufEvents.size() < BUF_LIMIT) return false;
-        bufEvents.clear();
-        int cur = effectiveMaxHeight(), next = -1;
-        for (int v : LADDER) {
-            if (cur <= 0 || v < cur) {
-                next = v;
-                break;
-            }
-        }
-        if (next < 0) return false; // déjà au plus bas
-        String n = config.channels.get(index).name;
-        prefs.edit().putInt("cap_" + n, next).putLong("capT_" + n, now).apply();
-        softRetries = 0;
-        playStream();
-        return true;
+    /** Redémarre l'application une fois par nuit (box qui tourne 24h/24). */
+    private void checkNightlyRestart() {
+        if (!tv || restarting) return;
+        Calendar c = Calendar.getInstance();
+        if (c.get(Calendar.HOUR_OF_DAY) != NIGHTLY_HOUR || c.get(Calendar.MINUTE) >= 10) return;
+        if (SystemClock.elapsedRealtime() - App.startedAt < 60 * 60 * 1000L) return;
+        String today = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(c.getTime());
+        if (today.equals(prefs.getString("nightly", ""))) return;
+        prefs.edit().putString("nightly", today).commit();
+        restartApp();
     }
 
     private int nextIndex(int dir) {
@@ -557,13 +568,8 @@ public class MainActivity extends Activity {
         }
     };
 
-    /** Affiche la qualité réelle de l'image en bas à droite pendant 5 secondes. */
-    private void showQuality(MediaPlayer mp) {
-        int hgt = 0;
-        try {
-            hgt = mp.getVideoHeight();
-        } catch (Exception ignored) {
-        }
+    /** Affiche la qualité réelle de l'image en bas à droite pendant 3 secondes. */
+    private void showQuality(int hgt) {
         if (hgt <= 0) return;
         quality.setText(hgt + "p");
         quality.setVisibility(View.VISIBLE);
@@ -772,12 +778,9 @@ public class MainActivity extends Activity {
         for (int i = 0; i < failedUntil.length; i++) {
             if (failedUntil[i] > now) ko.append(config.channels.get(i).name).append(", ");
         }
-        StringBuilder caps = new StringBuilder();
-        for (Config.Channel c : config.channels) {
-            if (now - prefs.getLong("capT_" + c.name, 0) <= CAP_DURATION && prefs.getInt("cap_" + c.name, 0) > 0)
-                caps.append(c.name).append(' ').append(prefs.getInt("cap_" + c.name, 0)).append("p, ");
-        }
-        sb.append("Qualité réduite : ").append(caps.length() == 0 ? "aucune" : caps.substring(0, caps.length() - 2)).append('\n');
+        sb.append("Qualité : ").append(curHeight > 0 ? curHeight + "p" : "?")
+                .append(" (max ").append(config.maxHeight > 0 ? config.maxHeight + "p" : "auto")
+                .append(", min ").append(MIN_HEIGHT).append("p)\n");
         sb.append("En panne : ").append(ko.length() == 0 ? "aucune" : ko.substring(0, ko.length() - 2));
         adminDialog = new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
                 .setTitle("Infos")
@@ -939,6 +942,7 @@ public class MainActivity extends Activity {
         String current = config.channels.get(index).name;
         Config.Channel oldCh = config.channels.get(index);
         config = c;
+        applyTrackLimits();
         if (!same) failedUntil = new long[config.channels.size()];
         if (!same || force) {
             if (force) for (int k = 0; k < failedUntil.length; k++) failedUntil[k] = 0;
