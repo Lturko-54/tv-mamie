@@ -164,17 +164,13 @@ public class MainActivity extends Activity {
 
         quality = new TextView(this);
         quality.setTextColor(Color.WHITE);
-        quality.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
-        quality.setShadowLayer(6, 2, 2, Color.BLACK);
-        GradientDrawable qbg = new GradientDrawable();
-        qbg.setColor(0xAA000000);
-        qbg.setCornerRadius(dp(12));
-        quality.setBackground(qbg);
-        quality.setPadding(dp(18), dp(8), dp(18), dp(8));
+        quality.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        quality.setShadowLayer(3, 1, 1, Color.BLACK);
+        quality.setAlpha(0.8f);
         quality.setVisibility(View.GONE);
         FrameLayout.LayoutParams qp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
-        qp.setMargins(dp(40), dp(30), dp(40), dp(30));
+        qp.setMargins(dp(24), dp(16), dp(24), dp(16));
         root.addView(quality, qp);
 
         setContentView(root);
