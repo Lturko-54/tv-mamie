@@ -46,9 +46,9 @@
   {
    "name": "Kanal 7",
    "urls": [
-    "https://kanal7.blutv.com/blutv_kanal7_live/live.m3u8",
     "https://kanal7-live.daioncdn.net/kanal7/kanal7.m3u8",
-    "https://livetv.radyotvonline.net/kanal7live/kanal7avr/playlist.m3u8"
+    "https://livetv.radyotvonline.net/kanal7live/kanal7avr/playlist.m3u8",
+    "https://kanal7.blutv.com/blutv_kanal7_live/live.m3u8"
    ],
    "group": "TR Favoris"
   },
@@ -63,8 +63,8 @@
   {
    "name": "NOW",
    "urls": [
-    "https://uycyyuuzyh.turknet.ercdn.net/nphindgytw/nowtv/nowtv_720p.m3u8",
-    "https://uycyyuuzyh.turknet.ercdn.net/nphindgytw/nowtv/nowtv.m3u8"
+    "https://uycyyuuzyh.turknet.ercdn.net/nphindgytw/nowtv/nowtv.m3u8",
+    "https://uycyyuuzyh.turknet.ercdn.net/nphindgytw/nowtv/nowtv_720p.m3u8"
    ],
    "group": "TR Favoris"
   },
@@ -201,8 +201,8 @@
   {
    "name": "Arte",
    "urls": [
-    "http://5.180.164.197:8080/ARTEFR/index.m3u8",
     "https://r.eu.cdn-redge.media/livehls/oeu/mt/live/arte_fr/live.livx/playlist.m3u8",
+    "http://5.180.164.197:8080/ARTEFR/index.m3u8",
     "https://artesimulcast.akamaized.net/hls/live/2031003/artelive_fr/index.m3u8"
    ],
    "group": "FR Favoris"
@@ -276,7 +276,6 @@
   {
    "name": "France 24",
    "urls": [
-    "https://freem3u.xyz/api/live/play.m3u8?vid=10007",
     "https://live.france24.com/hls/live/2037179-b/F24_FR_HI_HLS/master_5000.m3u8",
     "https://live.france24.com/hls/live/2037179/F24_FR_HI_HLS/master_5000.m3u8",
     "https://live.france24.com/hls/live/2037179-b/F24_FR_HI_HLS/master_2300.m3u8",
@@ -284,7 +283,8 @@
     "https://live.france24.com/hls/live/2037179-b/F24_FR_HI_HLS/master_900.m3u8",
     "https://live.france24.com/hls/live/2037179/F24_FR_HI_HLS/master_900.m3u8",
     "https://live.france24.com/hls/live/2037179-b/F24_FR_HI_HLS/master_500.m3u8",
-    "https://live.france24.com/hls/live/2037179/F24_FR_HI_HLS/master_500.m3u8"
+    "https://live.france24.com/hls/live/2037179/F24_FR_HI_HLS/master_500.m3u8",
+    "https://freem3u.xyz/api/live/play.m3u8?vid=10007"
    ],
    "group": "FR Favoris"
   },
@@ -359,7 +359,8 @@
   {
    "name": "360 TV",
    "urls": [
-    "https://turkmedya-live.ercdn.net/tv360/tv360.m3u8"
+    "https://turkmedya-live.ercdn.net/tv360/tv360.m3u8",
+    "https://360tv-live.lg.mncdn.com/tv360_turkmedya/live.m3u8"
    ],
    "group": "TR Autres"
   },
@@ -518,8 +519,8 @@
   {
    "name": "Bloomberg HT",
    "urls": [
-    "http://193.123.61.120:3000/kanal/bloomberght",
-    "https://tv.ensonhaber.com/bloomberght/bloomberght.m3u8"
+    "https://tv.ensonhaber.com/bloomberght/bloomberght.m3u8",
+    "http://193.123.61.120:3000/kanal/bloomberght"
    ],
    "group": "TR Autres"
   },
@@ -753,8 +754,8 @@
   {
    "name": "Hunat TV",
    "urls": [
-    "https://59cba4d34b678.streamlock.net/canlitv/hunattv/playlist.m3u8",
-    "https://live.artidijitalmedya.com/artidijital_hunattv/hunattv/playlist.m3u8"
+    "https://live.artidijitalmedya.com/artidijital_hunattv/hunattv/playlist.m3u8",
+    "https://59cba4d34b678.streamlock.net/canlitv/hunattv/playlist.m3u8"
    ],
    "group": "TR Autres"
   },
@@ -843,6 +844,8 @@
    "name": "Kanal D Drama",
    "urls": [
     "http://190.93.224.42/KANAL-D-DRAMA/index.m3u8",
+    "https://cdn-uw2-prod.tsv2.amagi.tv/linear/amg01602-themahqfrance-vivekanald-samsungspain/playlist.m3u8",
+    "http://38.250.174.39:8199/play/a03r/index.m3u8",
     {
      "url": "http://bantel-cdn1.iptvperu.tv:1935/btnscrtn/KanalD.stream/playlist.m3u8",
      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
@@ -850,9 +853,7 @@
     {
      "url": "http://bantel-cdn1.iptvperu.tv:1935/btnscrtn/KanalD_principal_SRT/playlist.m3u8",
      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36"
-    },
-    "https://cdn-uw2-prod.tsv2.amagi.tv/linear/amg01602-themahqfrance-vivekanald-samsungspain/playlist.m3u8",
-    "http://38.250.174.39:8199/play/a03r/index.m3u8"
+    }
    ],
    "group": "TR Autres"
   },
@@ -1073,8 +1074,8 @@
   {
    "name": "On4 TV",
    "urls": [
-    "https://edge1.socialsmart.tv/on4/bant1/playlist.m3u8",
-    "https://live.artidijitalmedya.com/artidijital_on4tv/on4tv/playlist.m3u8"
+    "https://live.artidijitalmedya.com/artidijital_on4tv/on4tv/playlist.m3u8",
+    "https://edge1.socialsmart.tv/on4/bant1/playlist.m3u8"
    ],
    "group": "TR Autres"
   },
@@ -1142,7 +1143,8 @@
   {
    "name": "PowerTurk TV",
    "urls": [
-    "https://powerturk.blutv.com/blutv_powerturk/powerturk_sd.smil/playlist.m3u8"
+    "https://powerturk.blutv.com/blutv_powerturk/powerturk_sd.smil/playlist.m3u8",
+    "https://live.artidijitalmedya.com/artidijital_powerturktv/powerturktv/playlist.m3u8"
    ],
    "group": "TR Autres"
   },
@@ -1305,8 +1307,8 @@
   {
    "name": "TRT 3",
    "urls": [
-    "https://vuvuu-geil-m3u8.yaskar661.workers.dev/?url=https%3A%2F%2Fvavoo.to%2Fvavoo-iptv%2Fplay%2F418740351278f04c94b243",
-    "https://tv-trt3.live.trt.com.tr/master.m3u8"
+    "https://tv-trt3.live.trt.com.tr/master.m3u8",
+    "https://vuvuu-geil-m3u8.yaskar661.workers.dev/?url=https%3A%2F%2Fvavoo.to%2Fvavoo-iptv%2Fplay%2F418740351278f04c94b243"
    ],
    "group": "TR Autres"
   },
@@ -1410,7 +1412,8 @@
   {
    "name": "TV 24",
    "urls": [
-    "https://turkmedya-live.ercdn.net/tv24/tv24.m3u8"
+    "https://turkmedya-live.ercdn.net/tv24/tv24.m3u8",
+    "https://kanal24-live.lg.mncdn.com/kanal24_turkmedya/live.m3u8"
    ],
    "group": "TR Autres"
   },
@@ -1424,17 +1427,17 @@
   {
    "name": "TV 41",
    "urls": [
+    "https://live.artidijitalmedya.com/artidijital_tv41/tv41/playlist.m3u8",
     "http://stream.taksimbilisim.com:1935/tv41/bant1/TV41.m3u8",
-    "http://stream.taksimbilisim.com:1935/tv41/smil:tv41.smil/playlist.m3u8",
-    "https://live.artidijitalmedya.com/artidijital_tv41/tv41/playlist.m3u8"
+    "http://stream.taksimbilisim.com:1935/tv41/smil:tv41.smil/playlist.m3u8"
    ],
    "group": "TR Autres"
   },
   {
    "name": "TV 42",
    "urls": [
-    "https://canli.tv42.com.tr/memfs/d936e417-c4bd-4d42-89a2-02f289892d1d.m3u8",
-    "https://canliyayin.tv42.com.tr/memfs/0c8c4bc7-550a-4239-8e3d-6f4d768391bb.m3u8"
+    "https://canliyayin.tv42.com.tr/memfs/0c8c4bc7-550a-4239-8e3d-6f4d768391bb.m3u8",
+    "https://canli.tv42.com.tr/memfs/d936e417-c4bd-4d42-89a2-02f289892d1d.m3u8"
    ],
    "group": "TR Autres"
   },
@@ -2252,7 +2255,8 @@
   {
    "name": "MCM Top",
    "urls": [
-    "http://185.228.163.146:8000/play/a00g/index.m3u8"
+    "http://185.228.163.146:8000/play/a00g/index.m3u8",
+    "http://edge01.cdn.omxx.net/live/ar/ae/osn/mcm_top/index.m3u8"
    ],
    "group": "FR Autres"
   },
@@ -2533,7 +2537,8 @@
   {
    "name": "Trace Latina",
    "urls": [
-    "https://mumbai-edge.smartplaytv.in/TraceLatina/index.m3u8"
+    "https://mumbai-edge.smartplaytv.in/TraceLatina/index.m3u8",
+    "https://channels.trace.plus/Traceprod/LATINA_hd/index.m3u8"
    ],
    "group": "FR Autres"
   },
@@ -2600,8 +2605,8 @@
   {
    "name": "TV5Monde Asia",
    "urls": [
-    "http://54.37.19.157/TV5MONDE/index.m3u8",
     "https://freem3u.xyz/api/live/play.m3u8?vid=9852",
+    "http://54.37.19.157/TV5MONDE/index.m3u8",
     "http://27.131.164.187:8080/TV5_Monde/index.m3u8",
     "https://mumt03.tangotv.in/Dsly5z3HTV5MONDEASIA/index.m3u8",
     "http://103.172.187.30:12000/stream/allchannel/tv5asie",
@@ -2621,10 +2626,10 @@
   {
    "name": "TV5Monde Europe",
    "urls": [
-    "http://5.180.164.197:8080/TV5MONDE/index.m3u8",
-    "http://45.14.84.37/tv5monde/index.m3u8",
     "https://ert-ucdn.broadpeak-aas.com/bpk-tv/TV5/default/index.m3u8",
     "https://hls01ns.antenaplay.ro/hls/tv5-monde-europe-sd/index.m3u8",
+    "http://5.180.164.197:8080/TV5MONDE/index.m3u8",
+    "http://45.14.84.37/tv5monde/index.m3u8",
     "https://ott.tv5monde.com/Content/HLS/Live/channel(europe)/variant.m3u8"
    ],
    "group": "FR Autres"
@@ -2646,9 +2651,9 @@
   {
    "name": "TV5Monde Info",
    "urls": [
-    "http://91.235.255.32:8001/1:0:1:2CA:14B4:13E:820000:0:0:0",
     "http://c9851ec-rbm-hilv-fsly.cdn.redbee.live/L4/b21193ce/2ee2c40a.isml/.m3u8",
     "https://tvf-tvfm.otteravision.com/tvf/tvfm/tvfm_720.m3u8",
+    "http://91.235.255.32:8001/1:0:1:2CA:14B4:13E:820000:0:0:0",
     "https://ott.tv5monde.com/Content/HLS/Live/channel(info)/variant.m3u8"
    ],
    "group": "FR Autres"
@@ -2679,9 +2684,9 @@
   {
    "name": "TV5Monde Style",
    "urls": [
+    "https://ott.tv5monde.com/Content/HLS/Live/channel(style1)/variant.m3u8",
     "http://103.190.232.129/stream/tvb/style/master.m3u8?p=967e33767f592e1aaf3d4019f38f380bf784e113b193d89c412d047059d6300d&u=Oleg",
-    "http://103.190.232.129/stream/tvb/style?p=967e33767f592e1aaf3d4019f38f380bf784e113b193d89c412d047059d6300d&u=Oleg",
-    "https://ott.tv5monde.com/Content/HLS/Live/channel(style1)/variant.m3u8"
+    "http://103.190.232.129/stream/tvb/style?p=967e33767f592e1aaf3d4019f38f380bf784e113b193d89c412d047059d6300d&u=Oleg"
    ],
    "group": "FR Autres"
   },
