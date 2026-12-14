@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>TV Live – Gestion</title>
+<style>
+:root{--bg:#0f1115;--card:#181b22;--line:#2a2f3a;--txt:#e8eaf0;--mut:#9aa3b2;--acc:#3b82f6;--ok:#22c55e;--bad:#ef4444;--warn:#f59e0b}
+*{box-sizing:border-box}body{margin:0;font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt)}
+header{position:sticky;top:0;z-index:5;background:#0b0d11;border-bottom:1px solid var(--line);padding:10px 12px;display:flex;align-items:center;gap:10px}
+header h1{font-size:17px;margin:0;flex:1}
+nav{display:flex;overflow-x:auto;gap:6px;padding:8px 12px;background:#0b0d11;border-bottom:1px solid var(--line);position:sticky;top:49px;z-index:4}
+nav button{flex:none}
+main{padding:12px;max-width:900px;margin:0 auto 90px}
+button,select,input,textarea{font:inherit;color:var(--txt);background:#222733;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+button{cursor:pointer}button.on{background:var(--acc);border-color:var(--acc)}button.pri{background:var(--acc);border-color:var(--acc)}
+button.dan{background:#3a1717;border-color:#5b2020;color:#fca5a5}button.sm{padding:4px 8px;font-size:13px}
+input,select,textarea{width:100%}textarea{min-height:80px;font-family:ui-monospace,monospace;font-size:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{flex:1 1 140px}.row>.nf{flex:0 0 auto}
+.mut{color:var(--mut);font-size:13px}.tag{display:inline-block;padding:2px 8px;border-radius:99px;background:#232a36;font-size:12px;margin:2px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+details>summary{cursor:pointer;list-style:none}details>summary::-webkit-details-marker{display:none}
+h2{font-size:16px;margin:4px 0 10px}h3{font-size:14px;margin:12px 0 6px;color:var(--mut)}
+#bar{position:fixed;left:0;right:0;bottom:0;background:#1d2533;border-top:1px solid var(--acc);padding:10px 12px;display:none;gap:10px;align-items:center;z-index:9}
+#bar span{flex:1}#toast{position:fixed;left:50%;top:60px;transform:translateX(-50%);background:#111;border:1px solid var(--line);padding:8px 14px;border-radius:8px;display:none;z-index:10}
+.chk{display:flex;align-items:center;gap:8px;padding:4px 0}.chk input{width:auto}
+.list>div{padding:8px 0;border-bottom:1px solid var(--line)}.list>div:last-child{border:0}
+code{background:#232a36;padding:1px 6px;border-radius:6px}
+</style>
+</head>
+<body>
+<header><h1>📺 TV Live – Gestion</h1><span id="who" class="mut"></span><button id="out" class="sm" hidden>Quitter</button></header>
+<nav id="tabs" hidden>
+  <button data-t="pers" class="on">Personnes</button><button data-t="chs">Chaînes</button><button data-t="grp">Groupes</button><button data-t="pan">Pannes</button><button data-t="reg">Réglages</button>
+</nav>
+<main id="main"><div class="card"><p>Connecte-toi avec ton compte Google pour gérer TV Live.</p><button id="login" class="pri">Se connecter avec Google</button><p id="err" class="bad"></p></div></main>
+<div id="bar"><span>Modifications de la liste non publiées</span><button id="pub" class="pri">Publier</button></div>
+<div id="toast"></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, serverTimestamp, deleteField } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const app = initializeApp({
+  apiKey: "AIzaSyDzdsXWysJbwNZE-FS73DyNklwxeboT30U",
+  authDomain: "tv-source-4ee6b.firebaseapp.com",
+  projectId: "tv-source-4ee6b",
+  storageBucket: "tv-source-4ee6b.firebasestorage.app",
+  messagingSenderId: "204168867874",
+  appId: "1:204168867874:web:133842defabbd17ae71a7b"
+});
+const auth = getAuth(app), db = getFirestore(app);
+const GITHUB_LIST = "https://raw.githubusercontent.com/Lturko-54/tv-mamie/main/ali/config.json";
+const IPTV = { TR: "https://iptv-org.github.io/iptv/countries/tr.m3u", FR: "https://iptv-org.github.io/iptv/countries/fr.m3u" };
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const toast = t => { const e = $("#toast"); e.textContent = t; e.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = "none", 2500); };
+let cat = null, people = [], reports = [], tab = "pers", dirty = false, iptvCache = null;
+
+function setDirty(v = true) { dirty = v; $("#bar").style.display = v ? "flex" : "none"; }
+window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+
+$("#login").onclick = async () => {
+  const p = new GoogleAuthProvider();
+  try { await signInWithPopup(auth, p); } catch (e) {
+    if (String(e.code).includes("popup")) await signInWithRedirect(auth, p); else $("#err").textContent = e.message;
+  }
+};
+$("#out").onclick = () => signOut(auth).then(() => location.reload());
+$("#tabs").onclick = e => { const b = e.target.closest("button"); if (!b) return; tab = b.dataset.t; document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b)); render(); };
+$("#pub").onclick = publish;
+
+onAuthStateChanged(auth, async u => {
+  if (!u) return;
+  $("#who").textContent = u.email; $("#out").hidden = false;
+  try { await loadAll(); $("#tabs").hidden = false; render(); }
+  catch (e) { $("#main").innerHTML = `<div class="card bad">Accès refusé ou erreur : ${esc(e.message)}</div>`; }
+});
+
+async function loadAll() {
+  const s = await getDoc(doc(db, "catalogue", "principal"));
+  cat = s.exists() ? JSON.parse(s.data().json) : null;
+  await loadPeople();
+  await loadReports();
+}
+async function loadPeople() {
+  const q = await getDocs(collection(db, "codes"));
+  people = q.docs.map(d => ({ code: d.id, ...d.data() })).sort((a, b) => (a.nom + a.prenom).localeCompare(b.nom + b.prenom));
+}
+async function loadReports() {
+  const q = await getDocs(collection(db, "signalements"));
+  reports = q.docs.map(d => ({ id: d.id, ...d.data() }));
+}
+
+// ------------------------------------------------------------------ catalogue
+const gKey = (g, s) => s ? g + "/" + s : g;
+const gLabel = k => k.replace("/", " › ");
+function allGroupKeys() { const r = []; (cat?.groupes || []).forEach(g => { r.push(g.nom); (g.sous || []).forEach(s => r.push(g.nom + "/" + s)); }); return r; }
+function groupOptions(sel) { return allGroupKeys().map(k => `<option value="${esc(k)}" ${k === sel ? "selected" : ""}>${esc(gLabel(k))}</option>`).join(""); }
+function chById(id) { return cat.chaines.find(c => c.id === id); }
+function newId() { let n = cat.chaines.length + 1, id; do { id = "c" + String(n++).padStart(4, "0"); } while (chById(id)); return id; }
+
+async function publish() {
+  cat.maj = new Date().toISOString();
+  const json = JSON.stringify(cat);
+  if (json.length > 900000) return toast("Liste trop grande");
+  await setDoc(doc(db, "catalogue", "principal"), { json, maj: serverTimestamp() });
+  setDirty(false); toast("Publié : les box se mettent à jour dans les 10 min");
+}
+
+async function importGithub() {
+  const r = await fetch(GITHUB_LIST + "?t=" + Date.now()); const old = await r.json();
+  const map = { "TR Favoris": ["Turquie", "Principales"], "TR Autres": ["Turquie", "Autres"], "FR Favoris": ["France", "Principales"], "FR Autres": ["France", "Autres"], "Enfants": ["Enfants", ""] };
+  cat = { startChannel: old.startChannel || "TRT 1", checkMinutes: 10, groupes: [{ nom: "Turquie", sous: ["Principales", "Autres"] }, { nom: "France", sous: ["Principales", "Autres"] }, { nom: "Enfants", sous: [] }], groupesCoupes: [], command: { id: 0, action: "none" }, chaines: [] };
+  old.channels.forEach((c, i) => {
+    const [g, s] = map[c.group] || ["Autres", ""];
+    if (!cat.groupes.find(x => x.nom === g)) cat.groupes.push({ nom: g, sous: [] });
+    let ua = c.userAgent || null, ref = c.referer || null;
+    const urls = (c.urls || []).map(u => { if (typeof u === "object") { ua = ua || u.userAgent; ref = ref || u.referer; return u.url; } return u; });
+    if (c.url) urls.push(c.url);
+    const ch = { id: "c" + String(i + 1).padStart(4, "0"), nom: c.name, groupe: g, sous: s, urls, actif: c.enabled !== false };
+    if (ua) ch.ua = ua; if (ref) ch.referer = ref;
+    cat.chaines.push(ch);
+  });
+  setDirty(); render(); toast(cat.chaines.length + " chaînes importées. Pense à publier.");
+}
+
+// ------------------------------------------------------------------ rendu
+function render() {
+  const m = $("#main"); m.onclick = m.onchange = null;
+  if (!cat && tab !== "reg") { m.innerHTML = `<div class="card"><h2>Pas encore de liste</h2><p>Importe la liste actuelle (celle sur GitHub) pour commencer.</p><button class="pri" id="imp">Importer la liste actuelle</button></div>`; $("#imp").onclick = importGithub; return; }
+  ({ pers: renderPeople, chs: renderChannels, grp: renderGroups, pan: renderReports, reg: renderSettings })[tab](m);
+}
+
+// ---------- Personnes
+function renderPeople(m) {
+  m.innerHTML = `<div class="card"><h2>Ajouter une personne</h2><div class="row"><input id="np" placeholder="Prénom"><input id="nn" placeholder="Nom"><input id="nm" type="number" min="1" value="1" class="nf" style="width:80px" title="Nombre de box"><button class="pri nf" id="add">Créer le code</button></div><p class="mut">Le chiffre = nombre de box autorisées avec ce code.</p></div>
+  <input id="q" placeholder="Rechercher une personne…" style="margin-bottom:10px">
+  <div id="pl"></div>`;
+  $("#add").onclick = addPerson;
+  const draw = () => {
+    const q = $("#q").value.toLowerCase();
+    $("#pl").innerHTML = people.filter(p => !q || (p.prenom + " " + p.nom + " " + p.code).toLowerCase().includes(q)).map(personCard).join("") || `<p class="mut">Personne pour l'instant.</p>`;
+    bindPeople();
+  };
+  $("#q").oninput = draw; draw();
+}
+function personCard(p) {
+  const box = p.box || [], g = p.groupes, dep = p.deplacements || {}, mas = p.masquees || [];
+  return `<details class="card" data-c="${esc(p.code)}"><summary><div class="row"><div><b>${esc(p.prenom)} ${esc(p.nom)}</b><div class="mut">Code <code>${esc(p.code)}</code> · ${box.length}/${p.max || 1} box</div></div>
+  <span class="nf ${p.actif ? "ok" : "bad"}">${p.actif ? "● actif" : "● coupé"}</span></div></summary>
+  <div class="row" style="margin-top:10px"><button data-a="toggle" class="nf">${p.actif ? "Couper l'accès" : "Réactiver"}</button>
+  <label class="nf mut">Box max <input data-a="max" type="number" min="1" value="${p.max || 1}" style="width:70px"></label></div>
+  <h3>Box connectées</h3><div class="list">${box.map((b, i) => `<div class="row"><span>${esc(b)}</span><button class="sm dan nf" data-a="unbox" data-i="${i}">Retirer</button></div>`).join("") || `<div class="mut">Aucune</div>`}</div>
+  <h3>Groupes visibles</h3><label class="chk"><input type="checkbox" data-a="all" ${g ? "" : "checked"}> Tous les groupes</label>
+  <div ${g ? "" : "hidden"} data-z="glist">${allGroupKeys().map(k => `<label class="chk" style="padding-left:${k.includes("/") ? 22 : 0}px"><input type="checkbox" data-a="g" value="${esc(k)}" ${g && g.includes(k) ? "checked" : ""}> ${esc(gLabel(k))}</label>`).join("")}</div>
+  <h3>Chaînes déplacées pour cette personne</h3><div class="list">${Object.entries(dep).map(([id, k]) => `<div class="row"><span>${esc(chById(id)?.nom || id)} → ${esc(gLabel(k))}</span><button class="sm nf" data-a="undep" data-id="${esc(id)}">Annuler</button></div>`).join("") || `<div class="mut">Aucune</div>`}</div>
+  <div class="row" style="margin-top:6px"><select data-z="dch">${chOptions()}</select><select data-z="dgr">${groupOptions()}</select><button class="nf" data-a="dep">Déplacer</button></div>
+  <h3>Chaînes masquées pour cette personne</h3><div>${mas.map(id => `<span class="tag">${esc(chById(id)?.nom || id)} <a href="#" data-a="unmask" data-id="${esc(id)}">✕</a></span>`).join("") || `<span class="mut">Aucune</span>`}</div>
+  <div class="row" style="margin-top:6px"><select data-z="mch">${chOptions()}</select><button class="nf" data-a="mask">Masquer</button></div>
+  <div class="row" style="margin-top:14px"><button class="dan nf" data-a="del">Supprimer la personne</button></div></details>`;
+}
+function chOptions() { return cat.chaines.slice().sort((a, b) => a.nom.localeCompare(b.nom)).map(c => `<option value="${esc(c.id)}">${esc(c.nom)}</option>`).join(""); }
+function bindPeople() {
+  document.querySelectorAll("#pl details").forEach(card => {
+    const code = card.dataset.c, p = people.find(x => x.code === code);
+    const save = async (data, msg, removed) => { await updateDoc(doc(db, "codes", code), data); Object.assign(p, data); if (removed) delete p[removed]; toast(msg || "Enregistré"); const open = card.open; card.outerHTML = personCard(p); const n = document.querySelector(`#pl details[data-c="${code}"]`); n.open = open; bindPeople(); };
+    card.onclick = async e => {
+      const t = e.target.closest("[data-a]"); if (!t || t.tagName === "INPUT") return;
+      e.preventDefault(); const a = t.dataset.a;
+      if (a === "toggle") await save({ actif: !p.actif }, p.actif ? "Accès coupé" : "Accès réactivé");
+      if (a === "unbox") { const b = (p.box || []).slice(); b.splice(+t.dataset.i, 1); await save({ box: b }, "Box retirée"); }
+      if (a === "undep") { const d = { ...(p.deplacements || {}) }; delete d[t.dataset.id]; await save({ deplacements: d }); }
+      if (a === "dep") { const d = { ...(p.deplacements || {}) }; d[card.querySelector("[data-z=dch]").value] = card.querySelector("[data-z=dgr]").value; await save({ deplacements: d }, "Chaîne déplacée"); }
+      if (a === "mask") { const s = new Set(p.masquees || []); s.add(card.querySelector("[data-z=mch]").value); await save({ masquees: [...s] }, "Chaîne masquée"); }
+      if (a === "unmask") await save({ masquees: (p.masquees || []).filter(x => x !== t.dataset.id) });
+      if (a === "del" && confirm(`Supprimer ${p.prenom} ${p.nom} ? Ses box seront bloquées.`)) { await deleteDoc(doc(db, "codes", code)); people = people.filter(x => x !== p); card.remove(); toast("Supprimé"); }
+    };
+    card.onchange = async e => {
+      const t = e.target, a = t.dataset.a;
+      if (a === "max") await save({ max: Math.max(1, parseInt(t.value) || 1) });
+      if (a === "all") { if (t.checked) await save({ groupes: deleteField() }, "Tous les groupes visibles", "groupes"); else await save({ groupes: [] }, "Choisis les groupes"); }
+      if (a === "g") { const v = [...card.querySelectorAll("[data-a=g]:checked")].map(x => x.value); await save({ groupes: v }); }
+    };
+  });
+}
+async function addPerson() {
+  const prenom = $("#np").value.trim(), nom = $("#nn").value.trim(), max = Math.max(1, parseInt($("#nm").value) || 1);
+  if (!prenom && !nom) return toast("Indique au moins un prénom ou un nom");
+  let code; do { code = String(Math.floor(10000000 + Math.random() * 90000000)); } while (people.find(p => p.code === code));
+  const d = { prenom, nom, max, actif: true, cree: serverTimestamp() };
+  await setDoc(doc(db, "codes", code), d);
+  people.push({ code, ...d }); toast(`Code de ${prenom} : ${code}`); renderPeople($("#main"));
+  const c = document.querySelector(`#pl details[data-c="${code}"]`); if (c) c.open = true;
+}
+
+// ---------- Chaînes
+function renderChannels(m) {
+  m.innerHTML = `<div class="row" style="margin-bottom:10px"><input id="q" placeholder="Rechercher une chaîne…"><select id="fg" class="nf" style="max-width:200px"><option value="">Tous les groupes</option>${groupOptions()}</select></div>
+  <div class="card"><details><summary><b>＋ Ajouter une chaîne</b></summary><div class="row" style="margin-top:8px"><input id="cn" placeholder="Nom"><select id="cg">${groupOptions()}</select></div><textarea id="cu" placeholder="Lien(s) .m3u8, un par ligne" style="margin-top:8px"></textarea><button class="pri" id="cadd" style="margin-top:8px">Ajouter</button></details></div>
+  <div id="cl"></div>`;
+  $("#cadd").onclick = () => { const nom = $("#cn").value.trim(), urls = $("#cu").value.split("\n").map(x => x.trim()).filter(Boolean); if (!nom || !urls.length) return toast("Nom et lien obligatoires"); const [g, s = ""] = $("#cg").value.split("/"); cat.chaines.push({ id: newId(), nom, groupe: g, sous: s, urls, actif: true }); setDirty(); renderChannels(m); toast("Chaîne ajoutée"); };
+  const draw = () => {
+    const q = $("#q").value.toLowerCase(), fg = $("#fg").value;
+    const list = cat.chaines.filter(c => (!q || c.nom.toLowerCase().includes(q)) && (!fg || gKey(c.groupe, c.sous) === fg || c.groupe === fg));
+    $("#cl").innerHTML = `<p class="mut">${list.length} chaînes</p>` + list.slice(0, 150).map(chCard).join("") + (list.length > 150 ? `<p class="mut">Affine la recherche pour voir les autres.</p>` : "");
+  };
+  $("#q").oninput = draw; $("#fg").onchange = draw; draw();
+  $("#cl").onchange = e => { const card = e.target.closest("[data-id]"), c = chById(card.dataset.id), a = e.target.dataset.a;
+    if (a === "grp") { const [g, s = ""] = e.target.value.split("/"); c.groupe = g; c.sous = s; }
+    if (a === "act") c.actif = e.target.checked;
+    if (a === "nom") c.nom = e.target.value.trim() || c.nom;
+    if (a === "urls") c.urls = e.target.value.split("\n").map(x => x.trim()).filter(Boolean);
+    setDirty(); };
+  $("#cl").onclick = e => { const t = e.target.closest("[data-a]"); if (!t) return; const card = t.closest("[data-id]"), c = chById(card.dataset.id);
+    if (t.dataset.a === "del" && confirm("Supprimer " + c.nom + " ?")) { cat.chaines = cat.chaines.filter(x => x !== c); card.remove(); setDirty(); }
+    if (t.dataset.a === "up" || t.dataset.a === "down") { const i = cat.chaines.indexOf(c), j = t.dataset.a === "up" ? i - 1 : i + 1; if (j < 0 || j >= cat.chaines.length) return; [cat.chaines[i], cat.chaines[j]] = [cat.chaines[j], cat.chaines[i]]; setDirty(); draw(); } };
+}
+function chCard(c) {
+  const n = reports.filter(r => r.chaine === c.nom).length;
+  return `<details class="card" data-id="${esc(c.id)}"><summary><div class="row"><div><b>${esc(c.nom)}</b> ${n ? `<span class="warn">⚠ ${n}</span>` : ""}<div class="mut">${esc(gLabel(gKey(c.groupe, c.sous)))} · ${c.urls.length} lien(s)</div></div><span class="nf ${c.actif ? "ok" : "bad"}">${c.actif ? "●" : "○"}</span></div></summary>
+  <div style="margin-top:8px"><div class="row"><input data-a="nom" value="${esc(c.nom)}"><select data-a="grp">${groupOptions(gKey(c.groupe, c.sous))}</select></div>
+  <label class="chk"><input type="checkbox" data-a="act" ${c.actif ? "checked" : ""}> Visible</label>
+  <textarea data-a="urls">${esc(c.urls.join("\n"))}</textarea><p class="mut">Un lien par ligne, le premier est essayé en premier.</p>
+  <div class="row"><button class="sm nf" data-a="up">▲ Monter</button><button class="sm nf" data-a="down">▼ Descendre</button><button class="sm dan nf" data-a="del">Supprimer</button></div></div></details>`;
+}
+
+// ---------- Groupes
+function renderGroups(m) {
+  const off = new Set(cat.groupesCoupes || []);
+  const count = k => cat.chaines.filter(c => gKey(c.groupe, c.sous) === k || (!k.includes("/") && c.groupe === k)).length;
+  m.innerHTML = `<div class="card"><h2>Groupes et sous-catégories</h2><p class="mut">L'ordre ici est l'ordre sur la box. Un groupe coupé disparaît pour tout le monde.</p>
+  ${cat.groupes.map((g, i) => `<div class="card" style="background:#141821"><div class="row"><b>${esc(g.nom)}</b><span class="mut nf">${count(g.nom)} ch.</span>
+  <label class="chk nf"><input type="checkbox" data-a="off" value="${esc(g.nom)}" ${off.has(g.nom) ? "checked" : ""}> coupé</label>
+  <button class="sm nf" data-a="gup" data-i="${i}">▲</button><button class="sm nf" data-a="gdn" data-i="${i}">▼</button><button class="sm nf" data-a="gren" data-i="${i}">Renommer</button><button class="sm dan nf" data-a="gdel" data-i="${i}">✕</button></div>
+  ${(g.sous || []).map((s, j) => `<div class="row" style="padding-left:18px;margin-top:6px"><span>› ${esc(s)}</span><span class="mut nf">${count(g.nom + "/" + s)} ch.</span>
+  <label class="chk nf"><input type="checkbox" data-a="off" value="${esc(g.nom + "/" + s)}" ${off.has(g.nom + "/" + s) ? "checked" : ""}> coupé</label>
+  <button class="sm nf" data-a="sup" data-i="${i}" data-j="${j}">▲</button><button class="sm nf" data-a="sren" data-i="${i}" data-j="${j}">Renommer</button><button class="sm dan nf" data-a="sdel" data-i="${i}" data-j="${j}">✕</button></div>`).join("")}
+  <div class="row" style="padding-left:18px;margin-top:6px"><input data-z="ns" placeholder="Nouvelle sous-catégorie"><button class="sm nf" data-a="sadd" data-i="${i}">Ajouter</button></div></div>`).join("")}
+  <div class="row"><input id="ng" placeholder="Nouveau groupe principal"><button class="pri nf" id="gadd">Ajouter</button></div></div>`;
+  $("#gadd").onclick = () => { const n = $("#ng").value.trim(); if (!n || cat.groupes.find(g => g.nom === n)) return; cat.groupes.push({ nom: n, sous: [] }); setDirty(); renderGroups(m); };
+  m.onchange = e => { if (e.target.dataset.a !== "off") return; const s = new Set(cat.groupesCoupes || []); e.target.checked ? s.add(e.target.value) : s.delete(e.target.value); cat.groupesCoupes = [...s]; setDirty(); };
+  m.onclick = e => {
+    const t = e.target.closest("button[data-a]"); if (!t || t.id) return; const a = t.dataset.a, i = +t.dataset.i, j = +t.dataset.j, g = cat.groupes[i];
+    const rename = (from, to) => { cat.chaines.forEach(c => { if (gKey(c.groupe, c.sous) === from || c.groupe === from && !from.includes("/")) { if (from.includes("/")) c.sous = to.split("/")[1]; else c.groupe = to; } }); people.forEach(p => { /* déplacements par personne : mis à jour à la main si besoin */ }); };
+    if (a === "gup" && i > 0) [cat.groupes[i - 1], cat.groupes[i]] = [cat.groupes[i], cat.groupes[i - 1]];
+    if (a === "gdn" && i < cat.groupes.length - 1) [cat.groupes[i + 1], cat.groupes[i]] = [cat.groupes[i], cat.groupes[i + 1]];
+    if (a === "gren") { const n = prompt("Nouveau nom", g.nom)?.trim(); if (!n) return; rename(g.nom, n); g.nom = n; }
+    if (a === "gdel") { if (count(g.nom)) return toast("Déplace d'abord ses chaînes"); cat.groupes.splice(i, 1); }
+    if (a === "sup" && j > 0) [g.sous[j - 1], g.sous[j]] = [g.sous[j], g.sous[j - 1]];
+    if (a === "sren") { const n = prompt("Nouveau nom", g.sous[j])?.trim(); if (!n) return; rename(g.nom + "/" + g.sous[j], g.nom + "/" + n); g.sous[j] = n; }
+    if (a === "sdel") { if (count(g.nom + "/" + g.sous[j])) return toast("Déplace d'abord ses chaînes"); g.sous.splice(j, 1); }
+    if (a === "sadd") { const n = t.parentElement.querySelector("[data-z=ns]").value.trim(); if (!n || (g.sous || []).includes(n)) return; (g.sous = g.sous || []).push(n); }
+    setDirty(); renderGroups(m);
+  };
+}
+
+// ---------- Pannes
+const norm = s => s.toLowerCase().replace(/\b(hd|fhd|uhd|4k|tv)\b/g, "").replace(/[^a-z0-9çğıöşü]/g, "");
+async function loadIptv() {
+  if (iptvCache) return iptvCache; iptvCache = {};
+  for (const [k, u] of Object.entries(IPTV)) {
+    try { const t = await (await fetch(u)).text(); let name = null;
+      t.split("\n").forEach(l => { l = l.trim(); if (l.startsWith("#EXTINF")) name = l.split(",").pop().replace(/\s*\(.*?\)|\s*\[.*?\]/g, "").trim(); else if (l && !l.startsWith("#") && name) { (iptvCache[norm(name)] ||= []).push(l); name = null; } });
+    } catch (e) { }
+  }
+  return iptvCache;
+}
+function renderReports(m) {
+  const by = {}; reports.forEach(r => (by[r.chaine] ||= []).push(r));
+  const names = Object.keys(by).sort((a, b) => by[b].length - by[a].length);
+  m.innerHTML = `<div class="card"><h2>Chaînes signalées en panne par les box</h2><p class="mut">Chaque box signale une chaîne qui ne marche plus (au plus une fois toutes les 6 h).</p>
+  <div class="row"><button id="rl" class="nf">Actualiser</button><button id="rclr" class="dan nf">Tout effacer</button></div></div>
+  ${names.map(n => { const c = cat.chaines.find(x => x.nom === n); return `<div class="card" data-n="${esc(n)}"><div class="row"><div><b>${esc(n)}</b><div class="mut">${by[n].length} signalement(s) · dernier ${esc(new Date(Math.max(...by[n].map(r => r.quand?.toMillis?.() || 0))).toLocaleString("fr-FR"))}</div></div>
+  ${c ? `<button class="nf" data-a="find">Chercher un lien de secours</button>` : `<span class="mut nf">chaîne supprimée</span>`}<button class="nf sm" data-a="clr">Effacer</button></div><div data-z="res"></div></div>`; }).join("") || `<p class="mut">Aucune panne signalée 🎉</p>`}`;
+  $("#rl").onclick = async () => { await loadReports(); renderReports(m); };
+  $("#rclr").onclick = async () => { if (!confirm("Effacer tous les signalements ?")) return; for (const r of reports) await deleteDoc(doc(db, "signalements", r.id)); reports = []; renderReports(m); };
+  m.onclick = async e => {
+    const t = e.target.closest("button[data-a]"); if (!t) return; const card = t.closest("[data-n]"), n = card.dataset.n, c = cat.chaines.find(x => x.nom === n);
+    if (t.dataset.a === "clr") { for (const r of by[n]) await deleteDoc(doc(db, "signalements", r.id)); reports = reports.filter(r => r.chaine !== n); card.remove(); }
+    if (t.dataset.a === "find") { t.textContent = "Recherche…"; const idx = await loadIptv(); const found = (idx[norm(n)] || []).filter(u => !c.urls.includes(u));
+      card.querySelector("[data-z=res]").innerHTML = found.length ? found.map(u => `<div class="row" style="margin-top:6px"><code style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(u)}</code><button class="sm nf" data-a="addf" data-u="${esc(u)}">Mettre en premier</button></div>`).join("") : `<p class="mut">Aucun lien trouvé dans les listes publiques.</p>`; t.textContent = "Chercher un lien de secours"; }
+    if (t.dataset.a === "addf") { c.urls = [t.dataset.u, ...c.urls.filter(u => u !== t.dataset.u)]; setDirty(); t.textContent = "Ajouté ✓"; t.disabled = true; }
+  };
+}
+
+// ---------- Réglages
+function renderSettings(m) {
+  if (!cat) { m.innerHTML = `<div class="card"><button class="pri" id="imp">Importer la liste actuelle</button></div>`; $("#imp").onclick = importGithub; return; }
+  m.innerHTML = `<div class="card"><h2>Réglages des box</h2>
+  <label>Chaîne au démarrage<select id="st">${cat.chaines.map(c => `<option ${c.nom === cat.startChannel ? "selected" : ""}>${esc(c.nom)}</option>`).join("")}</select></label>
+  <label style="display:block;margin-top:8px">Mise à jour des box toutes les (minutes)<input id="cm" type="number" min="5" max="60" value="${cat.checkMinutes || 10}"></label></div>
+  <div class="card"><h2>Ordre à toutes les box</h2><p class="mut">Envoyé à la prochaine mise à jour (au plus ${cat.checkMinutes || 10} min).</p>
+  <div class="row"><button data-c="reload" class="nf">Recharger les chaînes</button><button data-c="restart" class="nf">Redémarrer l'application</button></div></div>
+  <div class="card"><h2>Sauvegarde</h2><div class="row"><button id="dl" class="nf">Télécharger la liste (JSON)</button><button id="imp" class="dan nf">Réimporter depuis GitHub</button></div></div>`;
+  $("#st").onchange = e => { cat.startChannel = e.target.value; setDirty(); };
+  $("#cm").onchange = e => { cat.checkMinutes = Math.min(60, Math.max(5, parseInt(e.target.value) || 10)); setDirty(); };
+  m.querySelectorAll("[data-c]").forEach(b => b.onclick = async () => { cat.command = { id: (cat.command?.id || 0) + 1, action: b.dataset.c }; await publish(); toast("Ordre envoyé"); });
+  $("#dl").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(cat, null, 1)], { type: "application/json" })); a.download = "tv-live-liste.json"; a.click(); };
+  $("#imp").onclick = () => { if (confirm("Remplacer la liste actuelle par celle de GitHub ?")) importGithub(); };
+}
+</script>
+</body>
+</html>
