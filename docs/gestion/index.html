@@ -42,7 +42,7 @@ code{background:#232a36;padding:1px 6px;border-radius:6px}
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, serverTimestamp, deleteField } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, serverTimestamp, deleteField, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const app = initializeApp({
   apiKey: "AIzaSyDzdsXWysJbwNZE-FS73DyNklwxeboT30U",
@@ -59,7 +59,7 @@ const IPTV = { TR: "https://iptv-org.github.io/iptv/countries/tr.m3u", FR: "http
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const toast = t => { const e = $("#toast"); e.textContent = t; e.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = "none", 2500); };
-let cat = null, people = [], reports = [], tab = "pers", dirty = false, iptvCache = null;
+let cat = null, people = [], reports = [], cnx = [], logoCache = null, tab = "pers", dirty = false, iptvCache = null;
 
 function setDirty(v = true) { dirty = v; $("#bar").style.display = v ? "flex" : "none"; }
 window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
@@ -86,7 +86,15 @@ async function loadAll() {
   cat = s.exists() ? JSON.parse(s.data().json) : null;
   await loadPeople();
   await loadReports();
+  await loadCnx();
 }
+async function loadCnx() {
+  try { const q = await getDocs(collection(db, "connexions")); cnx = q.docs.map(d => ({ id: d.id, ...d.data() })); } catch (e) { cnx = []; }
+}
+const ago = ms => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? "à l'instant" : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : `il y a ${Math.round(m / 1440)} j`; };
+const ACTIVE_MS = 25 * 60000;
+function cnxOf(code) { return cnx.filter(c => c.code === code).sort((a, b) => (b.quand?.toMillis?.() || 0) - (a.quand?.toMillis?.() || 0)); }
+function expInfo(p) { const t = p.expire?.toMillis?.(); if (!t) return null; return { t, past: t < Date.now(), d: new Date(t) }; }
 async function loadPeople() {
   const q = await getDocs(collection(db, "codes"));
   people = q.docs.map(d => ({ code: d.id, ...d.data() })).sort((a, b) => (a.nom + a.prenom).localeCompare(b.nom + b.prenom));
@@ -151,11 +159,15 @@ function renderPeople(m) {
 }
 function personCard(p) {
   const box = p.box || [], g = p.groupes, dep = p.deplacements || {}, mas = p.masquees || [];
-  return `<details class="card" data-c="${esc(p.code)}"><summary><div class="row"><div><b>${esc(p.prenom)} ${esc(p.nom)}</b><div class="mut">Code <code>${esc(p.code)}</code> · ${box.length}/${p.max || 1} box</div></div>
-  <span class="nf ${p.actif ? "ok" : "bad"}">${p.actif ? "● actif" : "● coupé"}</span></div></summary>
+  const cs = cnxOf(p.code), last = cs[0]?.quand?.toMillis?.() || 0, act = cs.filter(c => Date.now() - (c.quand?.toMillis?.() || 0) < ACTIVE_MS).length, ex = expInfo(p);
+  const expVal = ex ? new Date(ex.t - ex.d.getTimezoneOffset() * 60000).toISOString().slice(0, 10) : "";
+  return `<details class="card" data-c="${esc(p.code)}"><summary><div class="row"><div><b>${esc(p.prenom)} ${esc(p.nom)}</b><div class="mut">Code <code>${esc(p.code)}</code> · ${box.length}/${p.max || 1} box${act ? ` · <span class="ok">${act} en ligne</span>` : last ? " · vu " + ago(last) : ""}${ex ? ` · ${ex.past ? `<span class="bad">expiré</span>` : "expire le " + ex.d.toLocaleDateString("fr-FR")}` : ""}</div></div>
+  <span class="nf ${p.actif && !(ex && ex.past) ? "ok" : "bad"}">${!p.actif ? "● coupé" : ex && ex.past ? "● expiré" : "● actif"}</span></div></summary>
   <div class="row" style="margin-top:10px"><button data-a="toggle" class="nf">${p.actif ? "Couper l'accès" : "Réactiver"}</button>
-  <label class="nf mut">Box max <input data-a="max" type="number" min="1" value="${p.max || 1}" style="width:70px"></label></div>
+  <label class="nf mut">Box max <input data-a="max" type="number" min="1" value="${p.max || 1}" style="width:70px"></label>
+  <label class="nf mut">Expire le <input data-a="exp" type="date" value="${expVal}"></label>${ex ? `<button class="sm nf" data-a="noexp">Sans fin</button>` : ""}</div>
   <h3>Box connectées</h3><div class="list">${box.map((b, i) => `<div class="row"><span>${esc(b)}</span><button class="sm dan nf" data-a="unbox" data-i="${i}">Retirer</button></div>`).join("") || `<div class="mut">Aucune</div>`}</div>
+  <h3>Dernières connexions</h3><div class="list">${cs.map(c => { const t = c.quand?.toMillis?.() || 0, on = Date.now() - t < ACTIVE_MS; return `<div class="row"><span><span class="${on ? "ok" : "mut"}">●</span> ${esc(c.box || "")}<div class="mut">${t ? ago(t) : "?"} · v${esc(c.version || "?")} · ${esc(c.chaine || "")}</div></span></div>`; }).join("") || `<div class="mut">Aucune (box en version 2.4 ou plus)</div>`}</div>
   <h3>Groupes visibles</h3><label class="chk"><input type="checkbox" data-a="all" ${g ? "" : "checked"}> Tous les groupes</label>
   <div ${g ? "" : "hidden"} data-z="glist">${allGroupKeys().map(k => `<label class="chk" style="padding-left:${k.includes("/") ? 22 : 0}px"><input type="checkbox" data-a="g" value="${esc(k)}" ${g && g.includes(k) ? "checked" : ""}> ${esc(gLabel(k))}</label>`).join("")}</div>
   <h3>Chaînes déplacées pour cette personne</h3><div class="list">${Object.entries(dep).map(([id, k]) => `<div class="row"><span>${esc(chById(id)?.nom || id)} → ${esc(gLabel(k))}</span><button class="sm nf" data-a="undep" data-id="${esc(id)}">Annuler</button></div>`).join("") || `<div class="mut">Aucune</div>`}</div>
@@ -172,6 +184,7 @@ function bindPeople() {
     card.onclick = async e => {
       const t = e.target.closest("[data-a]"); if (!t || t.tagName === "INPUT") return;
       e.preventDefault(); const a = t.dataset.a;
+      if (a === "noexp") await save({ expire: deleteField() }, "Sans date de fin", "expire");
       if (a === "toggle") await save({ actif: !p.actif }, p.actif ? "Accès coupé" : "Accès réactivé");
       if (a === "unbox") { const b = (p.box || []).slice(); b.splice(+t.dataset.i, 1); await save({ box: b }, "Box retirée"); }
       if (a === "undep") { const d = { ...(p.deplacements || {}) }; delete d[t.dataset.id]; await save({ deplacements: d }); }
@@ -183,6 +196,7 @@ function bindPeople() {
     card.onchange = async e => {
       const t = e.target, a = t.dataset.a;
       if (a === "max") await save({ max: Math.max(1, parseInt(t.value) || 1) });
+      if (a === "exp") { if (t.value) await save({ expire: Timestamp.fromDate(new Date(t.value + "T23:59:59")) }, "Date d'expiration enregistrée"); else await save({ expire: deleteField() }, "Sans date de fin", "expire"); }
       if (a === "all") { if (t.checked) await save({ groupes: deleteField() }, "Tous les groupes visibles", "groupes"); else await save({ groupes: [] }, "Choisis les groupes"); }
       if (a === "g") { const v = [...card.querySelectorAll("[data-a=g]:checked")].map(x => x.value); await save({ groupes: v }); }
     };
@@ -202,7 +216,11 @@ async function addPerson() {
 function renderChannels(m) {
   m.innerHTML = `<div class="row" style="margin-bottom:10px"><input id="q" placeholder="Rechercher une chaîne…"><select id="fg" class="nf" style="max-width:200px"><option value="">Tous les groupes</option>${groupOptions()}</select></div>
   <div class="card"><details><summary><b>＋ Ajouter une chaîne</b></summary><div class="row" style="margin-top:8px"><input id="cn" placeholder="Nom"><select id="cg">${groupOptions()}</select></div><textarea id="cu" placeholder="Lien(s) .m3u8, un par ligne" style="margin-top:8px"></textarea><button class="pri" id="cadd" style="margin-top:8px">Ajouter</button></details></div>
+  <div class="row" style="margin-bottom:10px"><button class="nf" id="clogo">Logos automatiques (chaînes sans logo)</button></div>
   <div id="cl"></div>`;
+  $("#clogo").onclick = async () => { $("#clogo").textContent = "Recherche des logos…"; const idx = await loadLogos(); let n = 0;
+    cat.chaines.forEach(c => { if (!c.logo && idx[norm(c.nom)]) { c.logo = idx[norm(c.nom)]; n++; } });
+    $("#clogo").textContent = "Logos automatiques (chaînes sans logo)"; if (n) { setDirty(); draw(); } toast(n ? `${n} logo(s) ajouté(s), pense à Publier` : "Aucun nouveau logo trouvé"); };
   $("#cadd").onclick = () => { const nom = $("#cn").value.trim(), urls = $("#cu").value.split("\n").map(x => x.trim()).filter(Boolean); if (!nom || !urls.length) return toast("Nom et lien obligatoires"); const [g, s = ""] = $("#cg").value.split("/"); cat.chaines.push({ id: newId(), nom, groupe: g, sous: s, urls, actif: true }); setDirty(); renderChannels(m); toast("Chaîne ajoutée"); };
   const draw = () => {
     const q = $("#q").value.toLowerCase(), fg = $("#fg").value;
@@ -214,6 +232,7 @@ function renderChannels(m) {
     if (a === "grp") { const [g, s = ""] = e.target.value.split("/"); c.groupe = g; c.sous = s; }
     if (a === "act") c.actif = e.target.checked;
     if (a === "nom") c.nom = e.target.value.trim() || c.nom;
+    if (a === "logo") { const v = e.target.value.trim(); if (v) c.logo = v; else delete c.logo; }
     if (a === "urls") c.urls = e.target.value.split("\n").map(x => x.trim()).filter(Boolean);
     setDirty(); };
   $("#cl").onclick = e => { const t = e.target.closest("[data-a]"); if (!t) return; const card = t.closest("[data-id]"), c = chById(card.dataset.id);
@@ -222,8 +241,9 @@ function renderChannels(m) {
 }
 function chCard(c) {
   const n = reports.filter(r => r.chaine === c.nom).length;
-  return `<details class="card" data-id="${esc(c.id)}"><summary><div class="row"><div><b>${esc(c.nom)}</b> ${n ? `<span class="warn">⚠ ${n}</span>` : ""}<div class="mut">${esc(gLabel(gKey(c.groupe, c.sous)))} · ${c.urls.length} lien(s)</div></div><span class="nf ${c.actif ? "ok" : "bad"}">${c.actif ? "●" : "○"}</span></div></summary>
+  return `<details class="card" data-id="${esc(c.id)}"><summary><div class="row">${c.logo ? `<img class="nf" src="${esc(c.logo)}" alt="" style="height:28px;max-width:56px;object-fit:contain;margin-right:8px" loading="lazy" onerror="this.style.display='none'">` : ""}<div style="flex:1"><b>${esc(c.nom)}</b> ${n ? `<span class="warn">⚠ ${n}</span>` : ""}<div class="mut">${esc(gLabel(gKey(c.groupe, c.sous)))} · ${c.urls.length} lien(s)</div></div><span class="nf ${c.actif ? "ok" : "bad"}">${c.actif ? "●" : "○"}</span></div></summary>
   <div style="margin-top:8px"><div class="row"><input data-a="nom" value="${esc(c.nom)}"><select data-a="grp">${groupOptions(gKey(c.groupe, c.sous))}</select></div>
+  <input data-a="logo" placeholder="Lien du logo (png, jpg)" value="${esc(c.logo || "")}" style="margin-top:8px">
   <label class="chk"><input type="checkbox" data-a="act" ${c.actif ? "checked" : ""}> Visible</label>
   <textarea data-a="urls">${esc(c.urls.join("\n"))}</textarea><p class="mut">Un lien par ligne, le premier est essayé en premier.</p>
   <div class="row"><button class="sm nf" data-a="up">▲ Monter</button><button class="sm nf" data-a="down">▼ Descendre</button><button class="sm dan nf" data-a="del">Supprimer</button></div></div></details>`;
@@ -289,6 +309,16 @@ function renderReports(m) {
 }
 
 // ---------- Réglages
+async function loadLogos() {
+  if (logoCache) return logoCache; logoCache = {};
+  for (const u of Object.values(IPTV)) {
+    try { const t = await (await fetch(u)).text();
+      t.split("\n").forEach(l => { if (!l.startsWith("#EXTINF")) return; const m = l.match(/tvg-logo="([^"]+)"/); if (!m || !m[1].startsWith("http")) return;
+        const name = l.split(",").pop().replace(/\s*\(.*?\)|\s*\[.*?\]/g, "").trim(); logoCache[norm(name)] ||= m[1]; });
+    } catch (e) { }
+  }
+  return logoCache;
+}
 function renderSettings(m) {
   if (!cat) { m.innerHTML = `<div class="card"><button class="pri" id="imp">Importer la liste actuelle</button></div>`; $("#imp").onclick = importGithub; return; }
   m.innerHTML = `<div class="card"><h2>Réglages des box</h2>
