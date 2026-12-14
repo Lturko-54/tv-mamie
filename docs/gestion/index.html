@@ -121,6 +121,8 @@ async function publish() {
 }
 
 async function importGithub() {
+  try { const r0 = await fetch(GITHUB_LIST.replace("config.json", "catalogue.json") + "?t=" + Date.now());
+    if (r0.ok) { const c0 = await r0.json(); if (c0.chaines?.length) { cat = c0; setDirty(); render(); toast(cat.chaines.length + " chaînes importées. Pense à publier."); return; } } } catch (e) { }
   const r = await fetch(GITHUB_LIST + "?t=" + Date.now()); const old = await r.json();
   const map = { "TR Favoris": ["Turquie", "Principales"], "TR Autres": ["Turquie", "Autres"], "FR Favoris": ["France", "Principales"], "FR Autres": ["France", "Autres"], "Enfants": ["Enfants", ""] };
   cat = { startChannel: old.startChannel || "TRT 1", checkMinutes: 10, groupes: [{ nom: "Turquie", sous: ["Principales", "Autres"] }, { nom: "France", sous: ["Principales", "Autres"] }, { nom: "Enfants", sous: [] }], groupesCoupes: [], command: { id: 0, action: "none" }, chaines: [] };
@@ -349,13 +351,17 @@ async function importPlaylist(m) {
   } catch (e) { st.textContent = "Échec : le serveur refuse l'accès depuis la page (CORS) ou le lien est faux. Envoie-moi le lien et je l'importe."; return; }
   if (!items.length) { st.textContent = "Aucune chaîne trouvée."; return; }
   if (!confirm(`${items.length} chaînes trouvées. Les ajouter dans « ${gLabel($("#pg").value)} » ?`)) return;
-  const known = new Set(cat.chaines.flatMap(c => c.urls)); const grp = cat.groupes.find(x => x.nom === g); let n = 0;
-  items.forEach(it => { if (!it.url || known.has(it.url)) return; let sub = s0;
+  const known = new Set(cat.chaines.flatMap(c => c.urls)); const grp = cat.groupes.find(x => x.nom === g); let n = 0, b = 0;
+  const nn = x => x.replace(/\(.*?\)|\[.*?\]/g, "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ı/g, "i").toLowerCase().replace(/\b(hd|fhd|uhd|sd|4k|tv)\b/g, "").replace(/[^a-z0-9]/g, "");
+  const byName = {}; cat.chaines.forEach(c => byName[nn(c.nom)] ||= c);
+  items.forEach(it => { if (!it.url || known.has(it.url)) return; const same = byName[nn(it.nom || "")];
+    if (same) { same.urls.push(it.url); known.add(it.url); if (!same.logo && it.logo.startsWith("http")) same.logo = it.logo; if (!same.epg && it.epg) same.epg = it.epg; b++; return; }
+    let sub = s0;
     if (useSub && it.cat) { sub = it.cat.slice(0, 40); if (grp && !(grp.sous ||= []).includes(sub)) grp.sous.push(sub); }
     const c = { id: newId(), nom: it.nom || "Sans nom", groupe: g, sous: sub, urls: [it.url], actif: true };
     if (it.logo.startsWith("http")) c.logo = it.logo; if (it.epg) c.epg = it.epg;
-    cat.chaines.push(c); known.add(it.url); n++; });
-  setDirty(); st.textContent = `${n} chaîne(s) ajoutée(s). Vérifie puis Publier.`; toast(`${n} chaînes ajoutées`);
+    cat.chaines.push(c); known.add(it.url); byName[nn(c.nom)] = c; n++; });
+  setDirty(); st.textContent = `${n} chaîne(s) ajoutée(s), ${b} lien(s) de secours sur des chaînes existantes. Vérifie puis Publier.`; toast(`${n} chaînes ajoutées, ${b} liens de secours`);
 }
 async function loadLogos() {
   if (logoCache) return logoCache; logoCache = {};
