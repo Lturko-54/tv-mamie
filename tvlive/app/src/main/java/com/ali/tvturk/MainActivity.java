@@ -120,7 +120,9 @@ public class MainActivity extends Activity {
         buildUi();
 
         Licence.applyGroups(this);
+        setupProfile();
         config = Config.loadLocal(this);
+        Epg.refresh(this, config);
         failedUntil = new long[config.channels.size()];
         int saved = config.indexOf(prefs.getString("lastChannel", null));
         if (saved < 0) saved = config.indexOf(config.startChannel);
@@ -274,7 +276,10 @@ public class MainActivity extends Activity {
         recheckLicence();
         App.cancelLaunch(this);
         createPlayer();
-        if (isInteractive()) {
+        if (profileToChoose) {
+            profileToChoose = false;
+            chooseProfile();
+        } else if (isInteractive()) {
             playChannel(index, true);
         }
         h.removeCallbacks(watchdog);
@@ -352,6 +357,29 @@ public class MainActivity extends Activity {
 
     private void playChannel(int i, boolean show) {
         if (config.channels.isEmpty()) return;
+        final int target = ((i % config.channels.size()) + config.channels.size()) % config.channels.size();
+        if (needsPin(target)) {
+            final boolean sh = show;
+            gen++;
+            waiting = true;
+            askPin("Chaîne protégée : " + config.channels.get(target).name, new Runnable() {
+                @Override
+                public void run() {
+                    playChannel(target, sh);
+                }
+            }, new Runnable() {
+                @Override
+                public void run() {
+                    if (needsPin(index) || index == target) {
+                        int free = firstFreeChannel();
+                        if (free >= 0) playChannel(free, true);
+                    } else {
+                        playChannel(index, true);
+                    }
+                }
+            });
+            return;
+        }
         index = ((i % config.channels.size()) + config.channels.size()) % config.channels.size();
         streamIdx = 0;
         softRetries = 0;
@@ -513,6 +541,7 @@ public class MainActivity extends Activity {
         for (int k = 0; k < n; k++) {
             i = ((i + dir) % n + n) % n;
             if (!config.channels.get(i).group.equals(g)) continue;
+            if (needsPin(i)) continue;
             if (fallback < 0) fallback = i;
             if (failedUntil[i] < now) return i;
         }
@@ -558,7 +587,16 @@ public class MainActivity extends Activity {
         Config.Channel cur = config.channels.get(index);
         int pos = 0;
         for (int k = 0; k <= index; k++) if (config.channels.get(k).group.equals(cur.group)) pos++;
-        info.setText(cur.group + "  ·  " + pos + "   " + (isFav(cur.key()) ? "★ " : "") + cur.name);
+        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(
+                cur.group + "  ·  " + pos + "   " + (isFav(cur.key()) ? "★ " : "") + (cur.locked ? "🔒 " : "") + cur.name);
+        String epg = Epg.nowNext(cur.epgId);
+        if (epg != null) {
+            int st = sb.length();
+            sb.append('\n').append(epg);
+            sb.setSpan(new android.text.style.RelativeSizeSpan(0.55f), st, sb.length(), 0);
+            sb.setSpan(new android.text.style.ForegroundColorSpan(0xFFDDDDDD), st, sb.length(), 0);
+        }
+        info.setText(sb);
         info.setCompoundDrawablePadding(dp(16));
         info.setCompoundDrawablesWithIntrinsicBounds(null, null, null, null);
         if (cur.logo != null) {
@@ -742,7 +780,8 @@ public class MainActivity extends Activity {
                 "Ouvrir les paramètres Android (30 min)",
                 "Ouvrir l'accueil Android TV (30 min)",
                 "Revenir à la liste intégrée",
-                "Infos"
+                "Infos",
+                "Changer de profil"
         };
         adminDialog = new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
                 .setTitle("Menu Türk TV")
@@ -760,6 +799,7 @@ public class MainActivity extends Activity {
                                 applyConfig(Config.loadLocal(MainActivity.this), true);
                                 break;
                             case 7: showAbout(); break;
+                            case 8: chooseProfile(); break;
                             default: break;
                         }
                     }
@@ -825,6 +865,11 @@ public class MainActivity extends Activity {
         groupList.setOnItemClickListener(new AdapterView.OnItemClickListener() {
             @Override
             public void onItemClick(AdapterView<?> a, View v, int pos, long id) {
+                if (G_PROFILE.equals(groups.get(pos))) {
+                    hidePanel();
+                    chooseProfile();
+                    return;
+                }
                 if (G_SEARCH.equals(groups.get(pos))) {
                     askSearch();
                     return;
@@ -861,6 +906,7 @@ public class MainActivity extends Activity {
     static final String G_FAV = "★ Favoris";
     static final String G_RECENT = "⏱ Récents";
     static final String G_SEARCH = "🔍 Recherche";
+    static final String G_PROFILE = "👤 Changer de profil";
     private String searchQuery = "";
 
     private void fillChannels(String group, int selectIdx) {
@@ -954,7 +1000,7 @@ public class MainActivity extends Activity {
 
     private java.util.Set<String> favs() {
         return new java.util.LinkedHashSet<String>(java.util.Arrays.asList(
-                prefs.getString("favs", "").split("\n")));
+                prefs.getString("favs" + profSuffix(), "").split("\n")));
     }
 
     private boolean isFav(String k) {
@@ -973,7 +1019,7 @@ public class MainActivity extends Activity {
             if (sb.length() > 0) sb.append('\n');
             sb.append(x);
         }
-        prefs.edit().putString("favs", sb.toString()).apply();
+        prefs.edit().putString("favs" + profSuffix(), sb.toString()).apply();
         android.widget.Toast.makeText(this, (added ? "★ Ajoutée aux favoris : " : "Retirée des favoris : ") + c.name,
                 android.widget.Toast.LENGTH_SHORT).show();
         fillChannels(shownGroup, -1);
@@ -982,7 +1028,7 @@ public class MainActivity extends Activity {
 
     private List<String> recents() {
         List<String> r = new ArrayList<String>();
-        for (String x : prefs.getString("recents", "").split("\n")) if (x.length() > 0) r.add(x);
+        for (String x : prefs.getString("recents" + profSuffix(), "").split("\n")) if (x.length() > 0) r.add(x);
         return r;
     }
 
@@ -996,7 +1042,168 @@ public class MainActivity extends Activity {
             if (sb.length() > 0) sb.append('\n');
             sb.append(x);
         }
-        prefs.edit().putString("recents", sb.toString()).apply();
+        prefs.edit().putString("recents" + profSuffix(), sb.toString()).apply();
+    }
+
+    // ---------------------------------------------------------------- PIN parental et profils
+
+    private String profile = "";
+    private boolean profileToChoose = false;
+    private long unlockedUntil = 0;
+    private static final long UNLOCK_MS = 4L * 3600 * 1000;
+
+    private String profSuffix() {
+        return profile.length() == 0 ? "" : "_" + profile;
+    }
+
+    private boolean needsPin(int i) {
+        if (i < 0 || i >= config.channels.size()) return false;
+        return config.channels.get(i).locked && System.currentTimeMillis() > unlockedUntil;
+    }
+
+    private int firstFreeChannel() {
+        int s = Math.max(0, config.indexOf(config.startChannel));
+        if (!needsPin(s)) return s;
+        for (int k = 0; k < config.channels.size(); k++) if (!needsPin(k)) return k;
+        return -1;
+    }
+
+    private void askPin(String title, final Runnable ok, final Runnable cancel) {
+        final android.widget.EditText in = new android.widget.EditText(this);
+        in.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        in.setTextSize(TypedValue.COMPLEX_UNIT_SP, 28);
+        in.setGravity(Gravity.CENTER);
+        in.setHint("Code PIN");
+        final boolean[] done = {false};
+        final Runnable check = new Runnable() {
+            @Override
+            public void run() {
+                if (done[0]) return;
+                done[0] = true;
+                if (in.getText().toString().trim().equals(Licence.pin(MainActivity.this))) {
+                    unlockedUntil = System.currentTimeMillis() + UNLOCK_MS;
+                    if (adminDialog != null) adminDialog.dismiss();
+                    ok.run();
+                } else {
+                    android.widget.Toast.makeText(MainActivity.this, "Code PIN incorrect", android.widget.Toast.LENGTH_SHORT).show();
+                    if (adminDialog != null) adminDialog.dismiss();
+                    if (cancel != null) cancel.run();
+                }
+            }
+        };
+        adminDialog = new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setTitle(title)
+                .setMessage("Entrez le code PIN parental")
+                .setView(in)
+                .setPositiveButton("OK", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int w) {
+                        check.run();
+                    }
+                })
+                .setNegativeButton("Annuler", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int w) {
+                        done[0] = true;
+                        if (cancel != null) cancel.run();
+                    }
+                })
+                .setCancelable(false)
+                .create();
+        in.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            @Override
+            public boolean onEditorAction(TextView v, int actionId, KeyEvent ev) {
+                check.run();
+                return true;
+            }
+        });
+        adminDialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        adminDialog.show();
+    }
+
+    /** Lit les profils de la personne et applique celui enregistré sur la box. */
+    private void setupProfile() {
+        org.json.JSONArray ps = Licence.profiles(this);
+        if (ps.length() == 0) {
+            profile = "";
+            Config.kidsMode = false;
+            return;
+        }
+        String saved = prefs.getString("profile", null);
+        for (int k = 0; k < ps.length(); k++) {
+            org.json.JSONObject p = ps.optJSONObject(k);
+            if (p != null && p.optString("nom").equals(saved)) {
+                profile = saved;
+                Config.kidsMode = p.optBoolean("enfant", false);
+                return;
+            }
+        }
+        org.json.JSONObject first = ps.optJSONObject(0);
+        profile = first.optString("nom");
+        Config.kidsMode = first.optBoolean("enfant", false);
+        if (saved == null) profileToChoose = true;
+        prefs.edit().putString("profile", profile).apply();
+    }
+
+    private void chooseProfile() {
+        final org.json.JSONArray ps = Licence.profiles(this);
+        if (ps.length() == 0) {
+            android.widget.Toast.makeText(this, "Aucun profil défini", android.widget.Toast.LENGTH_SHORT).show();
+            if (!prepared) playChannel(index, true);
+            return;
+        }
+        String[] items = new String[ps.length()];
+        for (int k = 0; k < ps.length(); k++) {
+            org.json.JSONObject p = ps.optJSONObject(k);
+            items[k] = (p.optBoolean("enfant", false) ? "🧸 " : "👤 ") + p.optString("nom")
+                    + (p.optString("nom").equals(profile) ? "  ✓" : "");
+        }
+        adminDialog = new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setTitle("Qui regarde ?")
+                .setItems(items, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which) {
+                        final org.json.JSONObject p = ps.optJSONObject(which);
+                        final boolean kids = p.optBoolean("enfant", false);
+                        if (Config.kidsMode && !kids && System.currentTimeMillis() > unlockedUntil) {
+                            h.post(new Runnable() {
+                                @Override
+                                public void run() {
+                                    askPin("Quitter le profil enfant", new Runnable() {
+                                        @Override
+                                        public void run() {
+                                            switchProfile(p.optString("nom"), kids);
+                                        }
+                                    }, new Runnable() {
+                                        @Override
+                                        public void run() {
+                                            if (!prepared) playChannel(index, true);
+                                        }
+                                    });
+                                }
+                            });
+                        } else {
+                            switchProfile(p.optString("nom"), kids);
+                        }
+                    }
+                })
+                .setOnCancelListener(new DialogInterface.OnCancelListener() {
+                    @Override
+                    public void onCancel(DialogInterface d) {
+                        if (!prepared) playChannel(index, true);
+                    }
+                })
+                .create();
+        adminDialog.show();
+    }
+
+    private void switchProfile(String name, boolean kids) {
+        profile = name;
+        Config.kidsMode = kids;
+        if (kids) unlockedUntil = 0;
+        prefs.edit().putString("profile", name).apply();
+        android.widget.Toast.makeText(this, "Profil : " + name, android.widget.Toast.LENGTH_SHORT).show();
+        applyConfig(Config.loadLocal(this), true);
     }
 
     private String appVersion() {
@@ -1014,6 +1221,7 @@ public class MainActivity extends Activity {
         groups.add(G_FAV);
         groups.add(G_RECENT);
         groups.add(G_SEARCH);
+        if (Licence.profiles(this).length() > 0) groups.add(G_PROFILE);
         for (Config.Channel c : config.channels) if (!groups.contains(c.group)) groups.add(c.group);
         String g = config.channels.get(index).group;
         groupList.setAdapter(bigAdapter(new ArrayList<String>(groups)));
@@ -1046,6 +1254,7 @@ public class MainActivity extends Activity {
         }
         sb.append("Version : ").append(version).append(tv ? " (TV)" : " (téléphone)").append('\n');
         sb.append("Abonné : ").append(Licence.owner(this)).append('\n');
+        if (profile.length() > 0) sb.append("Profil : ").append(profile).append(Config.kidsMode ? " (enfant)" : "").append('\n');
         sb.append("Chaînes : ").append(config.channels.size()).append('\n');
         sb.append("Dernière synchro : ").append(lastSync).append('\n');
         sb.append("Réglages : ").append(Config.REMOTE_URL).append('\n');
@@ -1121,6 +1330,7 @@ public class MainActivity extends Activity {
                     try {
                         Config.Channel cur = config.channels.get(index);
                         Licence.heartbeat(MainActivity.this, cur.name, appVersion());
+                        Epg.refresh(MainActivity.this, config);
                     } catch (Exception ignored) {
                     }
                     try {
@@ -1163,6 +1373,7 @@ public class MainActivity extends Activity {
     }
 
     private void reloadNow() {
+        setupProfile();
         showStatus("Mise à jour…");
         new Thread(new Runnable() {
             @Override
@@ -1218,6 +1429,7 @@ public class MainActivity extends Activity {
 
     /** Applique une nouvelle liste ; force=true relance la lecture même si rien n'a changé. */
     private void applyConfig(Config c, boolean force) {
+        Epg.refresh(this, c);
         boolean same = config.sameChannels(c);
         String current = config.channels.get(index).name;
         Config.Channel oldCh = config.channels.get(index);

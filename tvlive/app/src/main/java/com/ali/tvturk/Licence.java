@@ -164,6 +164,23 @@ public final class Licence {
             }
         }
         p.put("deplacements", mv);
+        String pin = str(f, "pin");
+        if (pin.length() > 0) p.put("pin", pin);
+        JSONArray profs = new JSONArray();
+        JSONObject pr = f.optJSONObject("profils");
+        if (pr != null && pr.optJSONObject("arrayValue") != null) {
+            JSONArray vals = pr.optJSONObject("arrayValue").optJSONArray("values");
+            if (vals != null) for (int i = 0; i < vals.length(); i++) {
+                JSONObject mvf = vals.getJSONObject(i).optJSONObject("mapValue");
+                JSONObject ff = mvf == null ? null : mvf.optJSONObject("fields");
+                if (ff == null) continue;
+                String nom = str(ff, "nom");
+                if (nom.length() == 0) continue;
+                JSONObject en = ff.optJSONObject("enfant");
+                profs.put(new JSONObject().put("nom", nom).put("enfant", en != null && en.optBoolean("booleanValue", false)));
+            }
+        }
+        p.put("profils", profs);
         return p.toString();
     }
 
@@ -304,6 +321,26 @@ public final class Licence {
     private static String cut(String s, int n) {
         if (s == null) return "";
         return s.length() > n ? s.substring(0, n) : s;
+    }
+
+    /** Code PIN parental de la personne ("0000" si non défini). */
+    public static String pin(Context c) {
+        try {
+            String v = new JSONObject(prefs(c).getString("groupes", "{}")).optString("pin", "");
+            return v.length() > 0 ? v : "0000";
+        } catch (Exception e) {
+            return "0000";
+        }
+    }
+
+    /** Profils famille définis dans la page : [{nom, enfant}]. */
+    public static JSONArray profiles(Context c) {
+        try {
+            JSONArray a = new JSONObject(prefs(c).getString("groupes", "{}")).optJSONArray("profils");
+            return a == null ? new JSONArray() : a;
+        } catch (Exception e) {
+            return new JSONArray();
+        }
     }
 
     public static String groups(Context c) {

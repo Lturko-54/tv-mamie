@@ -34,6 +34,9 @@ public class Config {
         public String id;
         public String name;
         public String logo;
+        public String epgId;
+        /** Groupe protégé par le code PIN parental. */
+        public boolean locked;
         public String group = "Autres";
 
         /** Clé stable pour favoris et récents. */
@@ -48,6 +51,10 @@ public class Config {
 
     public List<Channel> channels = new ArrayList<Channel>();
     public String startChannel;
+    /** Adresses des guides des programmes (XMLTV, .xml ou .xml.gz). */
+    public List<String> guides = new ArrayList<String>();
+    /** Profil enfant : les groupes protégés par PIN sont retirés. */
+    public static volatile boolean kidsMode = false;
     public long commandId;
     public String commandAction;
     public String commandChannel;
@@ -80,6 +87,15 @@ public class Config {
         java.util.Set<String> off = new java.util.HashSet<String>();
         JSONArray gc = o.optJSONArray("groupesCoupes");
         if (gc != null) for (int i = 0; i < gc.length(); i++) off.add(gc.optString(i));
+        java.util.Set<String> pinSet = new java.util.HashSet<String>();
+        JSONArray gp = o.optJSONArray("groupesPin");
+        if (gp != null) for (int i = 0; i < gp.length(); i++) pinSet.add(gp.optString(i));
+        JSONArray gu = o.optJSONArray("guides");
+        if (gu != null) for (int i = 0; i < gu.length(); i++) {
+            String u = gu.optString(i, "").trim();
+            if (u.startsWith("http")) c.guides.add(u);
+        }
+        boolean kids = kidsMode;
         java.util.Set<String> allowed = allowedGroups;
         java.util.Map<String, String> mv = moves;
         java.util.Set<String> hid = hidden;
@@ -99,8 +115,13 @@ public class Config {
             }
             if (groupAllowed(off, g, sub)) continue;
             if (allowed != null && !groupAllowed(allowed, g, sub)) continue;
+            boolean lockedCh = groupAllowed(pinSet, g, sub);
+            if (lockedCh && kids) continue;
             Channel channel = new Channel();
             channel.id = id;
+            channel.locked = lockedCh;
+            String ep = ch.optString("epg", "").trim();
+            if (ep.length() > 0) channel.epgId = ep;
             channel.name = ch.getString("nom");
             String lg = ch.optString("logo", "");
             if (lg.startsWith("http")) channel.logo = lg;
@@ -281,6 +302,7 @@ public class Config {
         for (int i = 0; i < channels.size(); i++) {
             Channel a = channels.get(i), b = other.channels.get(i);
             if (!a.name.equals(b.name) || a.streams.size() != b.streams.size()) return false;
+            if (a.locked != b.locked || !eq(a.epgId, b.epgId) || !eq(a.logo, b.logo)) return false;
             for (int j = 0; j < a.streams.size(); j++) {
                 Stream x = a.streams.get(j), y = b.streams.get(j);
                 if (!x.url.equals(y.url)) return false;

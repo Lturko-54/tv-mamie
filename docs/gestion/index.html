@@ -59,7 +59,7 @@ const IPTV = { TR: "https://iptv-org.github.io/iptv/countries/tr.m3u", FR: "http
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const toast = t => { const e = $("#toast"); e.textContent = t; e.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = "none", 2500); };
-let cat = null, people = [], reports = [], cnx = [], logoCache = null, tab = "pers", dirty = false, iptvCache = null;
+let cat = null, people = [], reports = [], cnx = [], logoCache = null, idCache = {}, tab = "pers", dirty = false, iptvCache = null;
 
 function setDirty(v = true) { dirty = v; $("#bar").style.display = v ? "flex" : "none"; }
 window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
@@ -165,9 +165,12 @@ function personCard(p) {
   <span class="nf ${p.actif && !(ex && ex.past) ? "ok" : "bad"}">${!p.actif ? "● coupé" : ex && ex.past ? "● expiré" : "● actif"}</span></div></summary>
   <div class="row" style="margin-top:10px"><button data-a="toggle" class="nf">${p.actif ? "Couper l'accès" : "Réactiver"}</button>
   <label class="nf mut">Box max <input data-a="max" type="number" min="1" value="${p.max || 1}" style="width:70px"></label>
+  <label class="nf mut">PIN <input data-a="pin" inputmode="numeric" maxlength="8" value="${esc(p.pin || "")}" placeholder="0000" style="width:80px"></label>
   <label class="nf mut">Expire le <input data-a="exp" type="date" value="${expVal}"></label>${ex ? `<button class="sm nf" data-a="noexp">Sans fin</button>` : ""}</div>
   <h3>Box connectées</h3><div class="list">${box.map((b, i) => `<div class="row"><span>${esc(b)}</span><button class="sm dan nf" data-a="unbox" data-i="${i}">Retirer</button></div>`).join("") || `<div class="mut">Aucune</div>`}</div>
   <h3>Dernières connexions</h3><div class="list">${cs.map(c => { const t = c.quand?.toMillis?.() || 0, on = Date.now() - t < ACTIVE_MS; return `<div class="row"><span><span class="${on ? "ok" : "mut"}">●</span> ${esc(c.box || "")}<div class="mut">${t ? ago(t) : "?"} · v${esc(c.version || "?")} · ${esc(c.chaine || "")}</div></span></div>`; }).join("") || `<div class="mut">Aucune (box en version 2.4 ou plus)</div>`}</div>
+  <h3>Profils famille</h3><div>${(p.profils || []).map((f, i) => `<span class="tag">${f.enfant ? "🧸" : "👤"} ${esc(f.nom)} <a href="#" data-a="unprof" data-i="${i}">✕</a></span>`).join("") || `<span class="mut">Aucun (un seul profil)</span>`}</div>
+  <div class="row" style="margin-top:6px"><input data-z="pfn" placeholder="Nom du profil"><label class="chk nf"><input type="checkbox" data-z="pfe"> enfant</label><button class="nf" data-a="prof">Ajouter</button></div>
   <h3>Groupes visibles</h3><label class="chk"><input type="checkbox" data-a="all" ${g ? "" : "checked"}> Tous les groupes</label>
   <div ${g ? "" : "hidden"} data-z="glist">${allGroupKeys().map(k => `<label class="chk" style="padding-left:${k.includes("/") ? 22 : 0}px"><input type="checkbox" data-a="g" value="${esc(k)}" ${g && g.includes(k) ? "checked" : ""}> ${esc(gLabel(k))}</label>`).join("")}</div>
   <h3>Chaînes déplacées pour cette personne</h3><div class="list">${Object.entries(dep).map(([id, k]) => `<div class="row"><span>${esc(chById(id)?.nom || id)} → ${esc(gLabel(k))}</span><button class="sm nf" data-a="undep" data-id="${esc(id)}">Annuler</button></div>`).join("") || `<div class="mut">Aucune</div>`}</div>
@@ -184,6 +187,8 @@ function bindPeople() {
     card.onclick = async e => {
       const t = e.target.closest("[data-a]"); if (!t || t.tagName === "INPUT") return;
       e.preventDefault(); const a = t.dataset.a;
+      if (a === "prof") { const nom = card.querySelector("[data-z=pfn]").value.trim(); if (!nom) return toast("Nom du profil ?"); const l = (p.profils || []).filter(x => x.nom !== nom); l.push({ nom, enfant: card.querySelector("[data-z=pfe]").checked }); await save({ profils: l }, "Profil ajouté"); }
+      if (a === "unprof") { const l = (p.profils || []).slice(); l.splice(+t.dataset.i, 1); await save({ profils: l }, "Profil retiré"); }
       if (a === "noexp") await save({ expire: deleteField() }, "Sans date de fin", "expire");
       if (a === "toggle") await save({ actif: !p.actif }, p.actif ? "Accès coupé" : "Accès réactivé");
       if (a === "unbox") { const b = (p.box || []).slice(); b.splice(+t.dataset.i, 1); await save({ box: b }, "Box retirée"); }
@@ -195,6 +200,7 @@ function bindPeople() {
     };
     card.onchange = async e => {
       const t = e.target, a = t.dataset.a;
+      if (a === "pin") { const v = t.value.trim(); if (v && !/^[0-9]{4,8}$/.test(v)) return toast("PIN : 4 à 8 chiffres"); if (v) await save({ pin: v }, "PIN enregistré"); else await save({ pin: deleteField() }, "PIN par défaut 0000", "pin"); }
       if (a === "max") await save({ max: Math.max(1, parseInt(t.value) || 1) });
       if (a === "exp") { if (t.value) await save({ expire: Timestamp.fromDate(new Date(t.value + "T23:59:59")) }, "Date d'expiration enregistrée"); else await save({ expire: deleteField() }, "Sans date de fin", "expire"); }
       if (a === "all") { if (t.checked) await save({ groupes: deleteField() }, "Tous les groupes visibles", "groupes"); else await save({ groupes: [] }, "Choisis les groupes"); }
@@ -216,11 +222,18 @@ async function addPerson() {
 function renderChannels(m) {
   m.innerHTML = `<div class="row" style="margin-bottom:10px"><input id="q" placeholder="Rechercher une chaîne…"><select id="fg" class="nf" style="max-width:200px"><option value="">Tous les groupes</option>${groupOptions()}</select></div>
   <div class="card"><details><summary><b>＋ Ajouter une chaîne</b></summary><div class="row" style="margin-top:8px"><input id="cn" placeholder="Nom"><select id="cg">${groupOptions()}</select></div><textarea id="cu" placeholder="Lien(s) .m3u8, un par ligne" style="margin-top:8px"></textarea><button class="pri" id="cadd" style="margin-top:8px">Ajouter</button></details></div>
-  <div class="row" style="margin-bottom:10px"><button class="nf" id="clogo">Logos automatiques (chaînes sans logo)</button></div>
+  <div class="card"><details><summary><b>⇩ Importer une playlist (M3U ou Xtream)</b></summary>
+  <p class="mut">Seulement des playlists dont vous avez les droits (abonnement légal, chaînes gratuites). Attention : les liens sont lisibles par les box, donc les identifiants Xtream aussi. Certains serveurs refusent l'accès depuis un navigateur (CORS) : dans ce cas, envoyez-moi le lien.</p>
+  <div class="row"><input id="pm" placeholder="Lien M3U (https://…/liste.m3u)"></div>
+  <div class="row" style="margin-top:6px"><input id="xs" placeholder="Xtream : serveur (http://hote:port)"><input id="xu" placeholder="utilisateur"><input id="xp" placeholder="mot de passe"></div>
+  <div class="row" style="margin-top:6px"><select id="pg">${groupOptions()}</select><label class="chk nf"><input type="checkbox" id="psub" checked> sous-catégories depuis la playlist</label><button class="pri nf" id="pimp">Importer</button></div>
+  <p class="mut" id="pst"></p></details></div>
+  <div class="row" style="margin-bottom:10px"><button class="nf" id="clogo">Logos et ID guide automatiques</button></div>
   <div id="cl"></div>`;
+  $("#pimp").onclick = () => importPlaylist(m);
   $("#clogo").onclick = async () => { $("#clogo").textContent = "Recherche des logos…"; const idx = await loadLogos(); let n = 0;
-    cat.chaines.forEach(c => { if (!c.logo && idx[norm(c.nom)]) { c.logo = idx[norm(c.nom)]; n++; } });
-    $("#clogo").textContent = "Logos automatiques (chaînes sans logo)"; if (n) { setDirty(); draw(); } toast(n ? `${n} logo(s) ajouté(s), pense à Publier` : "Aucun nouveau logo trouvé"); };
+    cat.chaines.forEach(c => { const k = norm(c.nom); if (!c.logo && idx[k]) { c.logo = idx[k]; n++; } if (!c.epg && idCache[k]) { c.epg = idCache[k]; n++; } });
+    $("#clogo").textContent = "Logos et ID guide automatiques"; if (n) { setDirty(); draw(); } toast(n ? `${n} logo(s) ou ID ajouté(s), pense à Publier` : "Rien de nouveau trouvé"); };
   $("#cadd").onclick = () => { const nom = $("#cn").value.trim(), urls = $("#cu").value.split("\n").map(x => x.trim()).filter(Boolean); if (!nom || !urls.length) return toast("Nom et lien obligatoires"); const [g, s = ""] = $("#cg").value.split("/"); cat.chaines.push({ id: newId(), nom, groupe: g, sous: s, urls, actif: true }); setDirty(); renderChannels(m); toast("Chaîne ajoutée"); };
   const draw = () => {
     const q = $("#q").value.toLowerCase(), fg = $("#fg").value;
@@ -232,6 +245,7 @@ function renderChannels(m) {
     if (a === "grp") { const [g, s = ""] = e.target.value.split("/"); c.groupe = g; c.sous = s; }
     if (a === "act") c.actif = e.target.checked;
     if (a === "nom") c.nom = e.target.value.trim() || c.nom;
+    if (a === "epg") { const v = e.target.value.trim(); if (v) c.epg = v; else delete c.epg; }
     if (a === "logo") { const v = e.target.value.trim(); if (v) c.logo = v; else delete c.logo; }
     if (a === "urls") c.urls = e.target.value.split("\n").map(x => x.trim()).filter(Boolean);
     setDirty(); };
@@ -243,7 +257,7 @@ function chCard(c) {
   const n = reports.filter(r => r.chaine === c.nom).length;
   return `<details class="card" data-id="${esc(c.id)}"><summary><div class="row">${c.logo ? `<img class="nf" src="${esc(c.logo)}" alt="" style="height:28px;max-width:56px;object-fit:contain;margin-right:8px" loading="lazy" onerror="this.style.display='none'">` : ""}<div style="flex:1"><b>${esc(c.nom)}</b> ${n ? `<span class="warn">⚠ ${n}</span>` : ""}<div class="mut">${esc(gLabel(gKey(c.groupe, c.sous)))} · ${c.urls.length} lien(s)</div></div><span class="nf ${c.actif ? "ok" : "bad"}">${c.actif ? "●" : "○"}</span></div></summary>
   <div style="margin-top:8px"><div class="row"><input data-a="nom" value="${esc(c.nom)}"><select data-a="grp">${groupOptions(gKey(c.groupe, c.sous))}</select></div>
-  <input data-a="logo" placeholder="Lien du logo (png, jpg)" value="${esc(c.logo || "")}" style="margin-top:8px">
+  <div class="row" style="margin-top:8px"><input data-a="logo" placeholder="Lien du logo (png, jpg)" value="${esc(c.logo || "")}"><input data-a="epg" placeholder="ID guide (tvg-id)" value="${esc(c.epg || "")}"></div>
   <label class="chk"><input type="checkbox" data-a="act" ${c.actif ? "checked" : ""}> Visible</label>
   <textarea data-a="urls">${esc(c.urls.join("\n"))}</textarea><p class="mut">Un lien par ligne, le premier est essayé en premier.</p>
   <div class="row"><button class="sm nf" data-a="up">▲ Monter</button><button class="sm nf" data-a="down">▼ Descendre</button><button class="sm dan nf" data-a="del">Supprimer</button></div></div></details>`;
@@ -251,19 +265,21 @@ function chCard(c) {
 
 // ---------- Groupes
 function renderGroups(m) {
-  const off = new Set(cat.groupesCoupes || []);
+  const off = new Set(cat.groupesCoupes || []), pin = new Set(cat.groupesPin || []);
   const count = k => cat.chaines.filter(c => gKey(c.groupe, c.sous) === k || (!k.includes("/") && c.groupe === k)).length;
-  m.innerHTML = `<div class="card"><h2>Groupes et sous-catégories</h2><p class="mut">L'ordre ici est l'ordre sur la box. Un groupe coupé disparaît pour tout le monde.</p>
+  m.innerHTML = `<div class="card"><h2>Groupes et sous-catégories</h2><p class="mut">L'ordre ici est l'ordre sur la box. Un groupe coupé disparaît pour tout le monde. Un groupe 🔒 PIN demande le code PIN de la personne et disparaît des profils enfant.</p>
   ${cat.groupes.map((g, i) => `<div class="card" style="background:#141821"><div class="row"><b>${esc(g.nom)}</b><span class="mut nf">${count(g.nom)} ch.</span>
   <label class="chk nf"><input type="checkbox" data-a="off" value="${esc(g.nom)}" ${off.has(g.nom) ? "checked" : ""}> coupé</label>
+  <label class="chk nf"><input type="checkbox" data-a="pin" value="${esc(g.nom)}" ${pin.has(g.nom) ? "checked" : ""}> 🔒 PIN</label>
   <button class="sm nf" data-a="gup" data-i="${i}">▲</button><button class="sm nf" data-a="gdn" data-i="${i}">▼</button><button class="sm nf" data-a="gren" data-i="${i}">Renommer</button><button class="sm dan nf" data-a="gdel" data-i="${i}">✕</button></div>
   ${(g.sous || []).map((s, j) => `<div class="row" style="padding-left:18px;margin-top:6px"><span>› ${esc(s)}</span><span class="mut nf">${count(g.nom + "/" + s)} ch.</span>
   <label class="chk nf"><input type="checkbox" data-a="off" value="${esc(g.nom + "/" + s)}" ${off.has(g.nom + "/" + s) ? "checked" : ""}> coupé</label>
+  <label class="chk nf"><input type="checkbox" data-a="pin" value="${esc(g.nom + "/" + s)}" ${pin.has(g.nom + "/" + s) ? "checked" : ""}> 🔒 PIN</label>
   <button class="sm nf" data-a="sup" data-i="${i}" data-j="${j}">▲</button><button class="sm nf" data-a="sren" data-i="${i}" data-j="${j}">Renommer</button><button class="sm dan nf" data-a="sdel" data-i="${i}" data-j="${j}">✕</button></div>`).join("")}
   <div class="row" style="padding-left:18px;margin-top:6px"><input data-z="ns" placeholder="Nouvelle sous-catégorie"><button class="sm nf" data-a="sadd" data-i="${i}">Ajouter</button></div></div>`).join("")}
   <div class="row"><input id="ng" placeholder="Nouveau groupe principal"><button class="pri nf" id="gadd">Ajouter</button></div></div>`;
   $("#gadd").onclick = () => { const n = $("#ng").value.trim(); if (!n || cat.groupes.find(g => g.nom === n)) return; cat.groupes.push({ nom: n, sous: [] }); setDirty(); renderGroups(m); };
-  m.onchange = e => { if (e.target.dataset.a !== "off") return; const s = new Set(cat.groupesCoupes || []); e.target.checked ? s.add(e.target.value) : s.delete(e.target.value); cat.groupesCoupes = [...s]; setDirty(); };
+  m.onchange = e => { const a = e.target.dataset.a; if (a !== "off" && a !== "pin") return; const f = a === "off" ? "groupesCoupes" : "groupesPin"; const s = new Set(cat[f] || []); e.target.checked ? s.add(e.target.value) : s.delete(e.target.value); cat[f] = [...s]; setDirty(); };
   m.onclick = e => {
     const t = e.target.closest("button[data-a]"); if (!t || t.id) return; const a = t.dataset.a, i = +t.dataset.i, j = +t.dataset.j, g = cat.groupes[i];
     const rename = (from, to) => { cat.chaines.forEach(c => { if (gKey(c.groupe, c.sous) === from || c.groupe === from && !from.includes("/")) { if (from.includes("/")) c.sous = to.split("/")[1]; else c.groupe = to; } }); people.forEach(p => { /* déplacements par personne : mis à jour à la main si besoin */ }); };
@@ -309,12 +325,44 @@ function renderReports(m) {
 }
 
 // ---------- Réglages
+// ---------- Import de playlist
+function parseM3u(t) {
+  const out = []; let cur = null;
+  t.split(/\r?\n/).forEach(l => { l = l.trim();
+    if (l.startsWith("#EXTINF")) { const at = k => (l.match(new RegExp(k + '="([^"]*)"')) || [])[1] || "";
+      cur = { nom: l.split(",").pop().trim(), logo: at("tvg-logo"), epg: at("tvg-id"), cat: at("group-title") };
+    } else if (l && !l.startsWith("#") && cur) { cur.url = l; out.push(cur); cur = null; } });
+  return out;
+}
+async function importPlaylist(m) {
+  const st = $("#pst"), [g, s0 = ""] = $("#pg").value.split("/"), useSub = $("#psub").checked;
+  let items = [];
+  try {
+    if ($("#pm").value.trim()) { st.textContent = "Téléchargement…"; items = parseM3u(await (await fetch($("#pm").value.trim())).text()); }
+    else if ($("#xs").value.trim()) {
+      const sv = $("#xs").value.trim().replace(/\/+$/, ""), u = encodeURIComponent($("#xu").value.trim()), pw = encodeURIComponent($("#xp").value.trim());
+      st.textContent = "Connexion au serveur Xtream…";
+      const api = a => fetch(`${sv}/player_api.php?username=${u}&password=${pw}&action=${a}`).then(r => r.json());
+      const cats = {}; (await api("get_live_categories") || []).forEach(c => cats[c.category_id] = c.category_name);
+      items = (await api("get_live_streams") || []).map(x => ({ nom: x.name, logo: x.stream_icon || "", epg: x.epg_channel_id || "", cat: cats[x.category_id] || "", url: `${sv}/live/${u}/${pw}/${x.stream_id}.m3u8` }));
+    } else return toast("Indique un lien M3U ou un serveur Xtream");
+  } catch (e) { st.textContent = "Échec : le serveur refuse l'accès depuis la page (CORS) ou le lien est faux. Envoie-moi le lien et je l'importe."; return; }
+  if (!items.length) { st.textContent = "Aucune chaîne trouvée."; return; }
+  if (!confirm(`${items.length} chaînes trouvées. Les ajouter dans « ${gLabel($("#pg").value)} » ?`)) return;
+  const known = new Set(cat.chaines.flatMap(c => c.urls)); const grp = cat.groupes.find(x => x.nom === g); let n = 0;
+  items.forEach(it => { if (!it.url || known.has(it.url)) return; let sub = s0;
+    if (useSub && it.cat) { sub = it.cat.slice(0, 40); if (grp && !(grp.sous ||= []).includes(sub)) grp.sous.push(sub); }
+    const c = { id: newId(), nom: it.nom || "Sans nom", groupe: g, sous: sub, urls: [it.url], actif: true };
+    if (it.logo.startsWith("http")) c.logo = it.logo; if (it.epg) c.epg = it.epg;
+    cat.chaines.push(c); known.add(it.url); n++; });
+  setDirty(); st.textContent = `${n} chaîne(s) ajoutée(s). Vérifie puis Publier.`; toast(`${n} chaînes ajoutées`);
+}
 async function loadLogos() {
   if (logoCache) return logoCache; logoCache = {};
   for (const u of Object.values(IPTV)) {
     try { const t = await (await fetch(u)).text();
-      t.split("\n").forEach(l => { if (!l.startsWith("#EXTINF")) return; const m = l.match(/tvg-logo="([^"]+)"/); if (!m || !m[1].startsWith("http")) return;
-        const name = l.split(",").pop().replace(/\s*\(.*?\)|\s*\[.*?\]/g, "").trim(); logoCache[norm(name)] ||= m[1]; });
+      t.split("\n").forEach(l => { if (!l.startsWith("#EXTINF")) return; const m = l.match(/tvg-logo="([^"]+)"/), id = l.match(/tvg-id="([^"]+)"/);
+        const name = l.split(",").pop().replace(/\s*\(.*?\)|\s*\[.*?\]/g, "").trim(); if (m && m[1].startsWith("http")) logoCache[norm(name)] ||= m[1]; if (id) idCache[norm(name)] ||= id[1].split("@")[0]; });
     } catch (e) { }
   }
   return logoCache;
@@ -324,10 +372,13 @@ function renderSettings(m) {
   m.innerHTML = `<div class="card"><h2>Réglages des box</h2>
   <label>Chaîne au démarrage<select id="st">${cat.chaines.map(c => `<option ${c.nom === cat.startChannel ? "selected" : ""}>${esc(c.nom)}</option>`).join("")}</select></label>
   <label style="display:block;margin-top:8px">Mise à jour des box toutes les (minutes)<input id="cm" type="number" min="5" max="60" value="${cat.checkMinutes || 10}"></label></div>
+  <div class="card"><h2>Guide des programmes</h2><p class="mut">Adresses de guides XMLTV (.xml ou .xml.gz), une par ligne. Chaque chaîne a besoin de son « ID guide » (onglet Chaînes, bouton automatique). Les box rechargent le guide toutes les 6 h.</p>
+  <textarea id="gd" placeholder="https://…/guide.xml.gz">${esc((cat.guides || []).join("\n"))}</textarea></div>
   <div class="card"><h2>Ordre à toutes les box</h2><p class="mut">Envoyé à la prochaine mise à jour (au plus ${cat.checkMinutes || 10} min).</p>
   <div class="row"><button data-c="reload" class="nf">Recharger les chaînes</button><button data-c="restart" class="nf">Redémarrer l'application</button></div></div>
   <div class="card"><h2>Sauvegarde</h2><div class="row"><button id="dl" class="nf">Télécharger la liste (JSON)</button><button id="imp" class="dan nf">Réimporter depuis GitHub</button></div></div>`;
   $("#st").onchange = e => { cat.startChannel = e.target.value; setDirty(); };
+  $("#gd").onchange = e => { cat.guides = e.target.value.split("\n").map(x => x.trim()).filter(x => x.startsWith("http")); setDirty(); };
   $("#cm").onchange = e => { cat.checkMinutes = Math.min(60, Math.max(5, parseInt(e.target.value) || 10)); setDirty(); };
   m.querySelectorAll("[data-c]").forEach(b => b.onclick = async () => { cat.command = { id: (cat.command?.id || 0) + 1, action: b.dataset.c }; await publish(); toast("Ordre envoyé"); });
   $("#dl").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(cat, null, 1)], { type: "application/json" })); a.download = "tv-live-liste.json"; a.click(); };
