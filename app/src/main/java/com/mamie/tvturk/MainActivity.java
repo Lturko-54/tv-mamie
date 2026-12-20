@@ -714,7 +714,8 @@ public class MainActivity extends Activity {
                 "Ouvrir les paramètres Android (30 min)",
                 "Ouvrir l'accueil Android TV (30 min)",
                 "Revenir à la liste intégrée",
-                "Infos"
+                "Infos",
+                prefs.getBoolean("forceTv", false) ? "Mode box TV forcé : ACTIVÉ (désactiver)" : "Mode box TV forcé : désactivé (activer)"
         };
         adminDialog = new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
                 .setTitle("Menu Türk TV")
@@ -732,6 +733,7 @@ public class MainActivity extends Activity {
                                 applyConfig(Config.loadLocal(MainActivity.this), true);
                                 break;
                             case 7: showAbout(); break;
+                            case 8: toggleForceTv(); break;
                             default: break;
                         }
                     }
@@ -759,6 +761,29 @@ public class MainActivity extends Activity {
                         playChannel(which, true);
                     }
                 }).create();
+        adminDialog.show();
+    }
+
+    /** Active ou désactive le mode « box TV » sur une box Android générique. */
+    private void toggleForceTv() {
+        boolean on = !prefs.getBoolean("forceTv", false);
+        prefs.edit().putBoolean("forceTv", on).commit();
+        tv = App.isTv(this);
+        try {
+            ComponentName alias = new ComponentName(this, getPackageName() + ".HomeAlias");
+            getPackageManager().setComponentEnabledSetting(alias,
+                    tv ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED : PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.DONT_KILL_APP);
+        } catch (Exception ignored) {
+        }
+        adminDialog = new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setTitle("Mode box TV")
+                .setMessage(on
+                        ? "Activé : lancement au démarrage et retour automatique.\nAppuyez sur Accueil, choisissez « Türk TV » puis « Toujours »."
+                        : (tv ? "Désactivé, mais cet appareil est reconnu comme box TV : rien ne change."
+                              : "Désactivé : fonctionnement normal, sans verrouillage."))
+                .setPositiveButton("OK", null)
+                .create();
         adminDialog.show();
     }
 

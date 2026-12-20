@@ -10,8 +10,8 @@ android {
         applicationId 'com.mamie.tvturk'
         minSdk 21
         targetSdk 28
-        versionCode 10
-        versionName '2.0'
+        versionCode 11
+        versionName '2.1'
     }
 
     buildTypes {

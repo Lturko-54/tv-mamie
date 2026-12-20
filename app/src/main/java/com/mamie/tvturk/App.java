@@ -35,6 +35,8 @@ public class App extends Application {
 
     /** Vrai sur une box Android TV, faux sur un téléphone ou une tablette. */
     public static boolean isTv(Context ctx) {
+        // mode « box TV » forcé depuis le menu caché (box Android génériques)
+        if (ctx.getSharedPreferences("tv", Context.MODE_PRIVATE).getBoolean("forceTv", false)) return true;
         try {
             UiModeManager m = (UiModeManager) ctx.getSystemService(Context.UI_MODE_SERVICE);
             if (m != null && m.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION) return true;
