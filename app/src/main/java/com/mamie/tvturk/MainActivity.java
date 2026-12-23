@@ -297,6 +297,8 @@ public class MainActivity extends Activity {
         super.onStart();
         started = true;
         App.cancelLaunch(this);
+        // de retour dans l'application : le verrouillage reprend tout de suite
+        prefs.edit().putLong("guardOffUntil", 0).apply();
         createPlayer();
         if (isInteractive()) {
             playChannel(index, true);
