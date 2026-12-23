@@ -59,7 +59,7 @@ public class MainActivity extends Activity {
     private static final long ZAP_DELAY = 700;
     private static final long INFO_DURATION = 5000;
     private static final long FAILED_SKIP_DURATION = 10 * 60 * 1000;
-    private static final long GUARD_RELAUNCH_DELAY = 10000;
+    private static final long GUARD_RELAUNCH_DELAY = 3000;
     private static final long GUARD_OFF_ADMIN = 30 * 60 * 1000;
     private static final long GUARD_OFF_UNLOCK = 60 * 60 * 1000;
     private static final long BACK_WINDOW = 3000;
